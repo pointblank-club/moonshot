@@ -73,6 +73,9 @@ struct ConvertOCamlToBuiltin
     ConversionTarget target(*context);
     target.addLegalDialect<LLVM::LLVMDialect>();
     target.addIllegalDialect<ocaml::OCamlDialect>();
+    target.addDynamicallyLegalOp<ocaml::YieldOp>([](ocaml::YieldOp op) {
+      return op->getParentOfType<ocaml::IfThenElseOp>() != nullptr;
+    });
 
     RewritePatternSet patterns(context);
     ocaml::populateOcamlOpsPatterns(patterns, typeConverter, context,

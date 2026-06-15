@@ -292,6 +292,13 @@ let create_return builder loc block value =
          Ocaml_ops.Return_op.create builder ~value loc)
       : Operation.t)
 
+(* Emit ocaml.yield at the end of a branch block. *)
+let create_yield builder loc block value =
+  with_block builder block (fun () ->
+      ignore
+        (OpBuilder.create_op builder ~operands:[value] "ocaml.yield" loc
+          : Operation.t))
+
 let rec compile_expr env builder module_block block created_externs
     (expr : Typedtree.expression) =
   let loc = file_line_col_loc builder expr.exp_loc.loc_start in
@@ -523,7 +530,7 @@ let rec compile_expr env builder module_block block created_externs
         match resolved with
         | Some (module_name_opt, function_name, mangled_name) ->
           let res_type =
-            map_ocaml_type_to_mlir builder.Builders.OpBuilder.ctx expr.exp_type
+            map_ocaml_type_to_mlir (OpBuilder.get_context builder) expr.exp_type
           in
           Some
             (create_call builder loc block module_name_opt function_name
@@ -531,6 +538,55 @@ let rec compile_expr env builder module_block block created_externs
         | None -> None)
       | None -> None)
     | _ -> None)
+  | Texp_ifthenelse (cond_expr, then_expr, else_expr_opt) -> (
+    match
+      compile_expr env builder module_block block created_externs cond_expr
+    with
+    | None -> None
+    | Some cond_val -> (
+      let ctx = OpBuilder.get_context builder in
+      let result_type =
+        map_ocaml_type_to_mlir ctx then_expr.Typedtree.exp_type
+      in
+      let then_region = Operation.Region.create () in
+      let then_block = Operation.Block.create () in
+      Operation.Region.append_owned_block then_region then_block;
+      match
+        compile_expr env builder module_block then_block created_externs
+          then_expr
+      with
+      | None -> None
+      | Some then_val ->
+        create_yield builder loc then_block then_val;
+        let else_region = Operation.Region.create () in
+        let else_block = Operation.Block.create () in
+        Operation.Region.append_owned_block else_region else_block;
+        let else_ok =
+          match else_expr_opt with
+          | Some else_expr -> (
+            match
+              compile_expr env builder module_block else_block created_externs
+                else_expr
+            with
+            | None -> false
+            | Some else_val ->
+              create_yield builder loc else_block else_val;
+              true)
+          | None ->
+            let unit_val = create_unit builder loc else_block in
+            create_yield builder loc else_block unit_val;
+            true
+        in
+        if not else_ok
+        then None
+        else
+          let op =
+            with_block builder block (fun () ->
+                OpBuilder.create_op builder ~operands:[cond_val]
+                  ~results:[result_type] ~regions:[then_region; else_region]
+                  "ocaml.if_then_else" loc)
+          in
+          Some (Operation.get_result op 0)))
   | _ -> Ocaml_location.raise_errorf ~loc:expr.exp_loc "unsupported expression"
 
 (* [let f x y = body], with plain unlabelled parameters. Anything richer
