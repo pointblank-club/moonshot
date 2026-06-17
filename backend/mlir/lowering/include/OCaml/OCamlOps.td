@@ -213,7 +213,7 @@ def IfThenElseOp : OCaml_Op<"if_then_else"> {
   let regions = (region SizedRegion<1>:$then_region,
                         SizedRegion<1>:$else_region);
   let assemblyFormat =
-      "$cond attr-dict `:` type($cond) `->` type($result) $then_region `else` $else_region";
+      "$cond attr-dict `:` type($cond) `->` type($result) `then` $then_region `else` $else_region";
   let hasVerifier = 1;
 }
 
