@@ -38,7 +38,8 @@ struct ConvertOCamlToBuiltin
       if (auto opaque = llvm::dyn_cast<OpaqueType>(type)) {
         if (opaque.getDialectNamespace() == "ocaml") {
           if (opaque.getTypeData() == "string" ||
-              opaque.getTypeData() == "array") {
+              opaque.getTypeData() == "array" ||
+              opaque.getTypeData() == "float_array") {
             return ptrType;
           }
           if (opaque.getTypeData() == "int") {

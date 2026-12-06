@@ -871,6 +871,164 @@ struct ArrayLenOpLowering : public OpConversionPattern<ocaml::ArrayLenOp> {
   }
 };
 
+struct AllocFloatArrayOpLowering
+    : public OpConversionPattern<ocaml::AllocFloatArrayOp> {
+  AllocFloatArrayOpLowering(const TypeConverter &typeConverter,
+                            MLIRContext *context,
+                            std::shared_ptr<ocaml::LoweringState> = nullptr)
+      : OpConversionPattern<ocaml::AllocFloatArrayOp>(typeConverter, context) {}
+
+  LogicalResult
+  matchAndRewrite(ocaml::AllocFloatArrayOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    auto ptrType = LLVM::LLVMPointerType::get(getContext());
+    auto i64Type = rewriter.getI64Type();
+    auto i32Type = rewriter.getI32Type();
+    auto f64Type = rewriter.getF64Type();
+
+    size_t numElements = op.getElements().size();
+    auto sizeConst =
+        LLVM::ConstantOp::create(rewriter, loc, i64Type, numElements);
+    auto tagConst = LLVM::ConstantOp::create(rewriter, loc, i32Type, 254);
+
+    auto allocFuncType =
+        LLVM::LLVMFunctionType::get(ptrType, {i64Type, i32Type}, false);
+    auto allocFunc = ensureFunction(rewriter, loc, "caml_alloc", allocFuncType);
+
+    auto callAlloc = LLVM::CallOp::create(rewriter, loc, allocFunc,
+                                          ValueRange{sizeConst, tagConst});
+    Value arrayPtr = callAlloc.getResult();
+
+    for (size_t i = 0; i < numElements; ++i) {
+      Value elemVal = getValue(rewriter, loc, adaptor.getElements()[i]);
+      auto idxConst = LLVM::ConstantOp::create(rewriter, loc, i64Type, i);
+      auto gep = LLVM::GEPOp::create(
+          rewriter, loc, ptrType, f64Type, arrayPtr,
+          ArrayRef<LLVM::GEPArg>{LLVM::GEPArg(idxConst.getResult())},
+          LLVM::GEPNoWrapFlags::none, {});
+      LLVM::StoreOp::create(rewriter, loc, elemVal, gep.getResult());
+    }
+
+    rewriter.replaceOp(op, arrayPtr);
+    return success();
+  }
+};
+
+struct FloatArrayGetOpLowering
+    : public OpConversionPattern<ocaml::FloatArrayGetOp> {
+  FloatArrayGetOpLowering(const TypeConverter &typeConverter,
+                          MLIRContext *context,
+                          std::shared_ptr<ocaml::LoweringState> state = nullptr)
+      : OpConversionPattern<ocaml::FloatArrayGetOp>(typeConverter, context),
+        state(std::move(state)) {}
+
+  LogicalResult
+  matchAndRewrite(ocaml::FloatArrayGetOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    auto ptrType = LLVM::LLVMPointerType::get(getContext());
+    auto i64Type = rewriter.getI64Type();
+    auto f64Type = rewriter.getF64Type();
+
+    auto one = LLVM::ConstantOp::create(rewriter, loc, i64Type, 1ULL);
+    auto untaggedIdx = LLVM::LShrOp::create(
+        rewriter, loc, i64Type, adaptor.getIndex(), one.getResult());
+
+    auto gep = LLVM::GEPOp::create(
+        rewriter, loc, ptrType, f64Type, adaptor.getArray(),
+        ArrayRef<LLVM::GEPArg>{LLVM::GEPArg(untaggedIdx.getResult())},
+        LLVM::GEPNoWrapFlags::none, {});
+
+    auto loadedVal =
+        LLVM::LoadOp::create(rewriter, loc, f64Type, gep.getResult());
+
+    auto copyType = LLVM::LLVMFunctionType::get(i64Type, {f64Type}, false);
+    auto copyFunc =
+        ensureFunction(rewriter, loc, "caml_copy_double", copyType);
+    if (state)
+      state->copyDoubleDeclared = true;
+
+    auto boxed = LLVM::CallOp::create(rewriter, loc, copyFunc,
+                                      ValueRange{loadedVal.getResult()});
+    auto asPtr =
+        LLVM::IntToPtrOp::create(rewriter, loc, ptrType, boxed.getResult());
+    rewriter.replaceOp(op, asPtr.getResult());
+    return success();
+  }
+
+private:
+  std::shared_ptr<ocaml::LoweringState> state;
+};
+
+struct FloatArraySetOpLowering
+    : public OpConversionPattern<ocaml::FloatArraySetOp> {
+  FloatArraySetOpLowering(const TypeConverter &typeConverter,
+                          MLIRContext *context,
+                          std::shared_ptr<ocaml::LoweringState> = nullptr)
+      : OpConversionPattern<ocaml::FloatArraySetOp>(typeConverter, context) {}
+
+  LogicalResult
+  matchAndRewrite(ocaml::FloatArraySetOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    auto ptrType = LLVM::LLVMPointerType::get(getContext());
+    auto i64Type = rewriter.getI64Type();
+    auto f64Type = rewriter.getF64Type();
+
+    auto one = LLVM::ConstantOp::create(rewriter, loc, i64Type, 1ULL);
+    auto untaggedIdx = LLVM::LShrOp::create(
+        rewriter, loc, i64Type, adaptor.getIndex(), one.getResult());
+
+    auto gep = LLVM::GEPOp::create(
+        rewriter, loc, ptrType, f64Type, adaptor.getArray(),
+        ArrayRef<LLVM::GEPArg>{LLVM::GEPArg(untaggedIdx.getResult())},
+        LLVM::GEPNoWrapFlags::none, {});
+
+    Value elemVal = getValue(rewriter, loc, adaptor.getValue());
+    LLVM::StoreOp::create(rewriter, loc, elemVal, gep.getResult());
+
+    Value unitVal = LLVM::ConstantOp::create(rewriter, loc, i64Type, 1ULL);
+    rewriter.replaceOp(op, unitVal);
+    return success();
+  }
+};
+
+struct FloatArrayLenOpLowering
+    : public OpConversionPattern<ocaml::FloatArrayLenOp> {
+  FloatArrayLenOpLowering(const TypeConverter &typeConverter,
+                          MLIRContext *context,
+                          std::shared_ptr<ocaml::LoweringState> = nullptr)
+      : OpConversionPattern<ocaml::FloatArrayLenOp>(typeConverter, context) {}
+
+  LogicalResult
+  matchAndRewrite(ocaml::FloatArrayLenOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    auto ptrType = LLVM::LLVMPointerType::get(getContext());
+    auto i64Type = rewriter.getI64Type();
+
+    auto minusOne = LLVM::ConstantOp::create(rewriter, loc, i64Type, -1LL);
+    auto headerGep = LLVM::GEPOp::create(
+        rewriter, loc, ptrType, i64Type, adaptor.getArray(),
+        ArrayRef<LLVM::GEPArg>{LLVM::GEPArg(minusOne.getResult())},
+        LLVM::GEPNoWrapFlags::none, {});
+
+    auto headerVal =
+        LLVM::LoadOp::create(rewriter, loc, i64Type, headerGep.getResult());
+
+    auto nine = LLVM::ConstantOp::create(rewriter, loc, i64Type, 9ULL);
+    auto shifted = LLVM::LShrOp::create(
+        rewriter, loc, i64Type, headerVal.getResult(), nine.getResult());
+    auto one = LLVM::ConstantOp::create(rewriter, loc, i64Type, 1ULL);
+    auto taggedLen = LLVM::OrOp::create(rewriter, loc, i64Type,
+                                        shifted.getResult(), one.getResult());
+
+    rewriter.replaceOp(op, taggedLen.getResult());
+    return success();
+  }
+};
+
 } // namespace
 
 /// Populates the rewrite pattern set with lowering patterns for OCaml

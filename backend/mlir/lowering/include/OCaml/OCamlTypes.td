@@ -98,6 +98,10 @@ def ArrayType : BoxedType<"Array", "array", 0> {
   let summary = "OCaml array type";
 }
 
+def FloatArrayType : BoxedType<"FloatArray", "float_array", 254> {
+  let summary = "OCaml float array type";
+}
+
 def IntType : UnboxedType<"Int", "int"> {
   let summary = "OCaml int type";
 }

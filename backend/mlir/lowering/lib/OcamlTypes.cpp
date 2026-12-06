@@ -171,4 +171,37 @@ LogicalResult ArrayType::constLowering(OpBuilder &builder, Attribute value,
       builder, loc, result, stringIndex, symNameVal, globalValStr);
 }
 
+/// Lowers a float array constant to a Double_array_tag boxed block and returns
+/// its GEP.
+LogicalResult FloatArrayType::constLowering(OpBuilder &builder, Attribute value,
+                                            Location loc, Value &result,
+                                            unsigned &stringIndex,
+                                            StringRef symNameVal) const {
+  auto arrayAttr = llvm::dyn_cast<ArrayAttr>(value);
+  if (!arrayAttr)
+    return failure();
+
+  size_t numElems = arrayAttr.size();
+  uint64_t header = createBoxedHeader(numElems);
+  std::string globalValStr;
+  for (unsigned i = 0; i < 8; i++) {
+    globalValStr.push_back(static_cast<char>((header >> (i * 8)) & 0xff));
+  }
+
+  for (Attribute elem : arrayAttr) {
+    auto floatAttr = llvm::dyn_cast<FloatAttr>(elem);
+    if (!floatAttr)
+      return failure();
+    double doubleVal = floatAttr.getValueAsDouble();
+    uint64_t bits;
+    std::memcpy(&bits, &doubleVal, sizeof(bits));
+    for (unsigned i = 0; i < 8; i++) {
+      globalValStr.push_back(static_cast<char>((bits >> (i * 8)) & 0xff));
+    }
+  }
+
+  return llvm::cast<ocaml::BoxedTypeInterface>(*this).lowerBoxedConstant(
+      builder, loc, result, stringIndex, symNameVal, globalValStr);
+}
+
 } // namespace ocaml
