@@ -298,6 +298,21 @@ module Function_op = struct
       ~regions "ocaml.function" loc
 end
 
+module If_then_else_op = struct
+  let create builder ~cond ~result_type ~then_region ~else_region loc =
+    let attrs = [] in
+    let operands = List.concat [[cond]] in
+    let results = List.concat [[result_type]] in
+    let regions = [then_region; else_region] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.if_then_else" loc
+
+  let create_value builder ~cond ~result_type ~then_region ~else_region loc =
+    Omlir.Operation.get_result
+      (create builder ~cond ~result_type ~then_region ~else_region loc)
+      0
+end
+
 module Module_op = struct
   let create builder ?sym_name ~body loc =
     let attrs =
@@ -351,4 +366,14 @@ module Return_op = struct
     let regions = [] in
     Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
       ~regions "ocaml.return" loc
+end
+
+module Yield_op = struct
+  let create builder ~value loc =
+    let attrs = [] in
+    let operands = List.concat [[value]] in
+    let results = [] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.yield" loc
 end
