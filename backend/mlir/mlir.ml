@@ -294,10 +294,10 @@ let create_return builder loc block value =
 
 (* Emit ocaml.yield at the end of a branch block. *)
 let create_yield builder loc block value =
-  with_block builder block (fun () ->
-      ignore
-        (OpBuilder.create_op builder ~operands:[value] "ocaml.yield" loc
-          : Operation.t))
+  ignore
+    (with_block builder block (fun () ->
+         Ocaml_ops.Yield_op.create builder ~value loc)
+      : Operation.t)
 
 let rec compile_expr env builder module_block block created_externs
     (expr : Typedtree.expression) =
@@ -580,13 +580,10 @@ let rec compile_expr env builder module_block block created_externs
         if not else_ok
         then None
         else
-          let op =
-            with_block builder block (fun () ->
-                OpBuilder.create_op builder ~operands:[cond_val]
-                  ~results:[result_type] ~regions:[then_region; else_region]
-                  "ocaml.if_then_else" loc)
-          in
-          Some (Operation.get_result op 0)))
+          Some
+            (with_block builder block (fun () ->
+                 Ocaml_ops.If_then_else_op.create_value builder ~cond:cond_val
+                   ~result_type ~then_region ~else_region loc))))
   | _ -> Ocaml_location.raise_errorf ~loc:expr.exp_loc "unsupported expression"
 
 (* [let f x y = body], with plain unlabelled parameters. Anything richer
