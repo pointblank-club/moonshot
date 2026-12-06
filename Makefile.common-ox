@@ -69,7 +69,7 @@ endef
 
 
 .DEFAULT_GOAL := compiler
-.PHONY: boot-compiler boot-runtest runtime-stdlib compiler runtest runtest-llvmize runtest-mlirize runtest-dwarf mlir-dialect mlir-dialect-test FORCE
+.PHONY: boot-compiler boot-runtest runtime-stdlib compiler runtest runtest-llvmize runtest-mlirize runtest-dwarf mlir-dialect mlir-dialect-test autogen-mlir FORCE
 FORCE:
 
 boot_targets = \
@@ -166,6 +166,15 @@ mlir-dialect:
 	  -DOCAML_INCLUDE_DIR=$(shell ocamlc -where) \
 	  -DCMAKE_BUILD_TYPE=Release >/dev/null
 	@cmake --build $(MLIR_DIALECT_BUILD) --target MLIROCaml dllMLIROCaml
+
+autogen-mlir:
+	LLVM_PREFIX=$(LLVM_PREFIX) $(dune) build $(ws_boot) external/omlir/mlir_tablegen/mlir-ocaml-tblgen.tool
+	_build/default/external/omlir/mlir_tablegen/mlir-ocaml-tblgen.tool \
+	  -gen-ocaml-bindings $(MLIR_DIALECT_DIR)/include/OCaml/OCamlOps.td \
+	  -I $(LLVM_PREFIX)/include \
+	  -I $(MLIR_DIALECT_DIR)/include/OCaml \
+	  -o backend/mlir/ocaml_ops.ml
+	-ocamlformat --inplace backend/mlir/ocaml_ops.ml
 
 
 runtest-dwarf: compiler

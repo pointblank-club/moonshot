@@ -1,213 +1,115 @@
 module Ocaml_location = Location
 open Omlir
+module OpBuilder = Builders.OpBuilder
 module StringSet = Set.Make (String)
 
-let append block op = Operation.append_owned_operation block op
+let ocaml_string_type = Ocaml_ops.string_type
 
-let named_string_attr ctx name value =
-  Attribute.get_named (Identifier.get ctx name) (Attribute.get_string ctx value)
+let ocaml_int_type = Ocaml_ops.int_type
 
-let named_type_attr ctx name ty =
-  Attribute.get_named (Identifier.get ctx name) (Attribute.get_type ty)
+let ocaml_float_type = Ocaml_ops.float_type
 
-let ocaml_string_type ctx =
-  let str = StringRef.of_string "!ocaml.string" in
-  { Type.raw = Omlir_bindings.Ir.mlirTypeParseGet ctx.MlirContext.raw str.raw }
+let ocaml_bool_type = Ocaml_ops.bool_type
 
-let ocaml_int_type ctx =
-  let str = StringRef.of_string "!ocaml.int" in
-  { Type.raw = Omlir_bindings.Ir.mlirTypeParseGet ctx.MlirContext.raw str.raw }
+let ocaml_unit_type = Ocaml_ops.unit_type
 
-let ocaml_float_type ctx =
-  let str = StringRef.of_string "!ocaml.float" in
-  { Type.raw = Omlir_bindings.Ir.mlirTypeParseGet ctx.MlirContext.raw str.raw }
+let ocaml_array_type = Ocaml_ops.array_type
 
-let ocaml_bool_type ctx =
-  let str = StringRef.of_string "!ocaml.bool" in
-  { Type.raw = Omlir_bindings.Ir.mlirTypeParseGet ctx.MlirContext.raw str.raw }
+let ocaml_float_array_type = Ocaml_ops.float_array_type
 
-let ocaml_unit_type ctx =
-  let str = StringRef.of_string "!ocaml.unit" in
-  { Type.raw = Omlir_bindings.Ir.mlirTypeParseGet ctx.MlirContext.raw str.raw }
-
-let ocaml_array_type ctx =
-  let str = StringRef.of_string "!ocaml.array" in
-  { Type.raw = Omlir_bindings.Ir.mlirTypeParseGet ctx.MlirContext.raw str.raw }
-
-let ocaml_float_array_type ctx =
-  let str = StringRef.of_string "!ocaml.float_array" in
-  { Type.raw = Omlir_bindings.Ir.mlirTypeParseGet ctx.MlirContext.raw str.raw }
-
-let ocaml_i64_type ctx =
-  { Type.raw =
-      Omlir_bindings.BuiltinTypes.mlirIntegerTypeGet ctx.MlirContext.raw 64
-  }
+let ocaml_i64_type ctx = Type.i64 ctx
 
 let file_line_col_loc builder (pos : Lexing.position) =
-  let ctx = builder.Builders.OpBuilder.ctx in
   if pos.Lexing.pos_fname = ""
-  then Builders.OpBuilder.get_unknown_loc builder
+  then OpBuilder.get_unknown_loc builder
   else
-    let filename = StringRef.of_string pos.Lexing.pos_fname in
-    let line = pos.Lexing.pos_lnum in
-    let col = pos.Lexing.pos_cnum - pos.Lexing.pos_bol + 1 in
-    { Location.raw =
-        Omlir_bindings.Ir.mlirLocationFileLineColGet ctx.MlirContext.raw
-          filename.raw line col;
-      Location.ctx
-    }
+    OpBuilder.get_file_line_col_loc builder ~filename:pos.Lexing.pos_fname
+      ~line:pos.Lexing.pos_lnum
+      ~col:(pos.Lexing.pos_cnum - pos.Lexing.pos_bol + 1)
+
+let with_block builder block f =
+  OpBuilder.set_insertion_point_to_end builder block;
+  f ()
 
 let create_string builder loc block value =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let state = Operation.State.get "ocaml.constant" loc in
-  Operation.State.add_attributes state [named_string_attr ctx "value" value];
-  Operation.State.add_results state [ocaml_string_type ctx];
-  let op = Operation.create state in
-  append block op;
-  Operation.get_result op 0
+  let ctx = OpBuilder.get_context builder in
+  with_block builder block (fun () ->
+      Ocaml_ops.Constant_op.create_value builder
+        ~value:(OpBuilder.get_string_attr builder value)
+        ~result_type:(ocaml_string_type ctx) loc)
 
 let create_bool builder loc block b =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let state = Operation.State.get "ocaml.constant" loc in
-  let value = if b then 1 else 0 in
-  Operation.State.add_attributes state
-    [ Attribute.get_named
-        (Identifier.get ctx "value")
-        (Attribute.get_integer64 (ocaml_i64_type ctx) (Int64.of_int value)) ];
-  Operation.State.add_results state [ocaml_bool_type ctx];
-  let op = Operation.create state in
-  append block op;
-  Operation.get_result op 0
+  let ctx = OpBuilder.get_context builder in
+  let value = if b then 1L else 0L in
+  with_block builder block (fun () ->
+      Ocaml_ops.Constant_op.create_value builder
+        ~value:(OpBuilder.get_i64_integer_attr builder value)
+        ~result_type:(ocaml_bool_type ctx) loc)
 
 let create_int builder loc block value =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let state = Operation.State.get "ocaml.constant" loc in
-  Operation.State.add_attributes state
-    [ Attribute.get_named
-        (Identifier.get ctx "value")
-        (Attribute.get_integer64 (ocaml_i64_type ctx) (Int64.of_int value)) ];
-  Operation.State.add_results state [ocaml_int_type ctx];
-  let op = Operation.create state in
-  append block op;
-  Operation.get_result op 0
+  let ctx = OpBuilder.get_context builder in
+  with_block builder block (fun () ->
+      Ocaml_ops.Constant_op.create_value builder
+        ~value:(OpBuilder.get_i64_integer_attr builder (Int64.of_int value))
+        ~result_type:(ocaml_int_type ctx) loc)
 
 let create_float builder loc block value =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let state = Operation.State.get "ocaml.constant" loc in
-  Operation.State.add_attributes state
-    [ Attribute.get_named
-        (Identifier.get ctx "value")
-        (Attribute.get_float ctx ~ty:(Type.f64 ctx) ~value) ];
-  Operation.State.add_results state [ocaml_float_type ctx];
-  let op = Operation.create state in
-  append block op;
-  Operation.get_result op 0
+  let ctx = OpBuilder.get_context builder in
+  with_block builder block (fun () ->
+      Ocaml_ops.Constant_op.create_value builder
+        ~value:(OpBuilder.get_f64_float_attr builder value)
+        ~result_type:(ocaml_float_type ctx) loc)
 
 let create_unit builder loc block =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let state = Operation.State.get "ocaml.constant" loc in
-  let unit_attr =
-    Omlir_bindings.BuiltinAttributes.mlirUnitAttrGet ctx.MlirContext.raw
-  in
-  Operation.State.add_attributes state
-    [ Attribute.get_named
-        (Identifier.get ctx "value")
-        { Attribute.raw = unit_attr } ];
-  Operation.State.add_results state [ocaml_unit_type ctx];
-  let op = Operation.create state in
-  append block op;
-  Operation.get_result op 0
+  let ctx = OpBuilder.get_context builder in
+  with_block builder block (fun () ->
+      Ocaml_ops.Constant_op.create_value builder
+        ~value:(OpBuilder.get_unit_attr builder)
+        ~result_type:(ocaml_unit_type ctx) loc)
 
 let create_alloc_array builder loc block elements =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let state = Operation.State.get "ocaml.alloc_array" loc in
-  Operation.State.add_operands state elements;
-  Operation.State.add_results state [ocaml_array_type ctx];
-  let op = Operation.create state in
-  append block op;
-  Operation.get_result op 0
+  with_block builder block (fun () ->
+      Ocaml_ops.Alloc_array_op.create_value builder ~elements loc)
 
-let create_array_get _builder loc block arr index res_type =
-  let state = Operation.State.get "ocaml.array_get" loc in
-  Operation.State.add_operands state [arr; index];
-  Operation.State.add_results state [res_type];
-  let op = Operation.create state in
-  append block op;
-  Operation.get_result op 0
+let create_array_get builder loc block array index result_type =
+  with_block builder block (fun () ->
+      Ocaml_ops.Array_get_op.create_value builder ~array ~index ~result_type loc)
 
-let create_array_set builder loc block arr index value =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let state = Operation.State.get "ocaml.array_set" loc in
-  Operation.State.add_operands state [arr; index; value];
-  Operation.State.add_results state [ocaml_unit_type ctx];
-  let op = Operation.create state in
-  append block op;
-  Operation.get_result op 0
+let create_array_set builder loc block array index value =
+  with_block builder block (fun () ->
+      Ocaml_ops.Array_set_op.create_value builder ~array ~index ~value loc)
 
-let create_array_length builder loc block arr =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let state = Operation.State.get "ocaml.array_length" loc in
-  Operation.State.add_operands state [arr];
-  Operation.State.add_results state [ocaml_int_type ctx];
-  let op = Operation.create state in
-  append block op;
-  Operation.get_result op 0
+let create_array_length builder loc block array =
+  with_block builder block (fun () ->
+      Ocaml_ops.Array_len_op.create_value builder ~array loc)
 
 let create_alloc_float_array builder loc block elements =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let state = Operation.State.get "ocaml.alloc_float_array" loc in
-  Operation.State.add_operands state elements;
-  Operation.State.add_results state [ocaml_float_array_type ctx];
-  let op = Operation.create state in
-  append block op;
-  Operation.get_result op 0
+  with_block builder block (fun () ->
+      Ocaml_ops.Alloc_float_array_op.create_value builder ~elements loc)
 
-let create_float_array_get builder loc block arr index =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let state = Operation.State.get "ocaml.float_array_get" loc in
-  Operation.State.add_operands state [arr; index];
-  Operation.State.add_results state [ocaml_float_type ctx];
-  let op = Operation.create state in
-  append block op;
-  Operation.get_result op 0
+let create_float_array_get builder loc block array index =
+  with_block builder block (fun () ->
+      Ocaml_ops.Float_array_get_op.create_value builder ~array ~index loc)
 
-let create_float_array_set builder loc block arr index value =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let state = Operation.State.get "ocaml.float_array_set" loc in
-  Operation.State.add_operands state [arr; index; value];
-  Operation.State.add_results state [ocaml_unit_type ctx];
-  let op = Operation.create state in
-  append block op;
-  Operation.get_result op 0
+let create_float_array_set builder loc block array index value =
+  with_block builder block (fun () ->
+      Ocaml_ops.Float_array_set_op.create_value builder ~array ~index ~value loc)
 
-let create_float_array_length builder loc block arr =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let state = Operation.State.get "ocaml.float_array_length" loc in
-  Operation.State.add_operands state [arr];
-  Operation.State.add_results state [ocaml_int_type ctx];
-  let op = Operation.create state in
-  append block op;
-  Operation.get_result op 0
+let create_float_array_length builder loc block array =
+  with_block builder block (fun () ->
+      Ocaml_ops.Float_array_len_op.create_value builder ~array loc)
 
 let create_binop builder loc block op_name lhs rhs =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let state = Operation.State.get "ocaml.binop" loc in
-  Operation.State.add_attributes state [named_string_attr ctx "op_name" op_name];
-  Operation.State.add_operands state [lhs; rhs];
-  Operation.State.add_results state [ocaml_int_type ctx];
-  let op = Operation.create state in
-  append block op;
-  Operation.get_result op 0
+  let ctx = OpBuilder.get_context builder in
+  with_block builder block (fun () ->
+      Ocaml_ops.Bin_op.create_value builder ~op_name ~lhs ~rhs
+        ~result_type:(ocaml_int_type ctx) loc)
 
 let create_float_binop builder loc block op_name lhs rhs =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let state = Operation.State.get "ocaml.binop" loc in
-  Operation.State.add_attributes state [named_string_attr ctx "op_name" op_name];
-  Operation.State.add_operands state [lhs; rhs];
-  Operation.State.add_results state [ocaml_float_type ctx];
-  let op = Operation.create state in
-  append block op;
-  Operation.get_result op 0
+  let ctx = OpBuilder.get_context builder in
+  with_block builder block (fun () ->
+      Ocaml_ops.Bin_op.create_value builder ~op_name ~lhs ~rhs
+        ~result_type:(ocaml_float_type ctx) loc)
 
 let is_float_type ty =
   match (Types.Transient_expr.repr ty).desc with
@@ -261,62 +163,32 @@ let map_repr_and_type_to_mlir ctx (_mode, repr) ocaml_ty_opt =
 
 let map_repr_to_type ctx repr = map_repr_and_type_to_mlir ctx repr None
 
-(* Compare two tagged ints. Comparing the tagged words directly works since (n
-   << 1) | 1 keeps order and equality. *)
+(* Compare two tagged ints or boxed floats, yielding an OCaml bool. *)
 let create_cmp builder loc block predicate lhs rhs =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let state = Operation.State.get "ocaml.cmp" loc in
-  Operation.State.add_attributes state
-    [named_string_attr ctx "predicate" predicate];
-  Operation.State.add_operands state [lhs; rhs];
-  Operation.State.add_results state [ocaml_bool_type ctx];
-  let op = Operation.create state in
-  append block op;
-  Operation.get_result op 0
+  with_block builder block (fun () ->
+      Ocaml_ops.Cmp_op.create_value builder ~predicate ~lhs ~rhs loc)
 
-(* Compare two boxed floats, yielding an OCaml bool. *)
-let create_float_cmp builder loc block predicate lhs rhs =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let state = Operation.State.get "ocaml.cmp" loc in
-  Operation.State.add_attributes state
-    [named_string_attr ctx "predicate" predicate];
-  Operation.State.add_operands state [lhs; rhs];
-  Operation.State.add_results state [ocaml_bool_type ctx];
-  let op = Operation.create state in
-  append block op;
-  Operation.get_result op 0
+let create_float_cmp = create_cmp
 
 (* ocaml.and / ocaml.or on two bools *)
-let create_logical builder loc block op_name lhs rhs =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let state = Operation.State.get op_name loc in
-  Operation.State.add_operands state [lhs; rhs];
-  Operation.State.add_results state [ocaml_bool_type ctx];
-  let op = Operation.create state in
-  append block op;
-  Operation.get_result op 0
+let create_logical builder loc block create_op lhs rhs =
+  with_block builder block (fun () -> create_op builder ~lhs ~rhs loc)
 
 (* ocaml.not on a bool *)
 let create_not builder loc block value =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let state = Operation.State.get "ocaml.not" loc in
-  Operation.State.add_operands state [value];
-  Operation.State.add_results state [ocaml_bool_type ctx];
-  let op = Operation.create state in
-  append block op;
-  Operation.get_result op 0
+  with_block builder block (fun () ->
+      Ocaml_ops.Not_op.create_value builder ~value loc)
 
 let primitive_function_type builder prim =
-  let ctx = builder.Builders.OpBuilder.ctx in
+  let ctx = OpBuilder.get_context builder in
   let args =
     List.map (map_repr_to_type ctx) prim.Primitive.prim_native_repr_args
   in
   let res_type = map_repr_to_type ctx prim.Primitive.prim_native_repr_res in
-  Builders.OpBuilder.get_function_type builder args [res_type]
+  OpBuilder.get_function_type builder args [res_type]
 
 let create_extern ?target builder loc block name prim func_type_opt =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let func_type =
+  let function_type =
     match func_type_opt with
     | Some t -> t
     | None -> primitive_function_type builder prim
@@ -324,44 +196,32 @@ let create_extern ?target builder loc block name prim func_type_opt =
   let target =
     match target with Some t -> t | None -> Primitive.native_name prim
   in
-  let state = Operation.State.get "ocaml.extern" loc in
-  Operation.State.add_attributes state
-    [ named_string_attr ctx "sym_name" name;
-      named_type_attr ctx "function_type" func_type;
-      named_string_attr ctx "target" target ];
-  append block (Operation.create state)
+  ignore
+    (with_block builder block (fun () ->
+         Ocaml_ops.Extern_op.create builder ~sym_name:name ~function_type
+           ~target loc)
+      : Operation.t)
 
 (* target overrides the C symbol; val_type is the OCaml type the result is
    derived from. *)
 let create_extern_call ?target builder loc module_block block created_externs
     name prim val_type args =
-  let ctx = builder.Builders.OpBuilder.ctx in
+  let ctx = OpBuilder.get_context builder in
   let _, ocaml_res = decompose_function_type val_type in
-  let res_type =
+  let result_type =
     map_repr_and_type_to_mlir ctx prim.Primitive.prim_native_repr_res
       (Some ocaml_res)
   in
-  let arg_types = List.map (fun v -> Value.get_type v) args in
-  let func_type =
-    Builders.OpBuilder.get_function_type builder arg_types [res_type]
-  in
+  let arg_types = List.map Value.get_type args in
+  let func_type = OpBuilder.get_function_type builder arg_types [result_type] in
   (* Ensure module-level ocaml.extern with accurate function_type exists *)
   if not (StringSet.mem name !created_externs)
   then (
     create_extern ?target builder loc module_block name prim (Some func_type);
     created_externs := StringSet.add name !created_externs);
-  let state = Operation.State.get "ocaml.extern_call" loc in
-  Operation.State.add_attributes state
-    [ Attribute.get_named
-        (Identifier.get ctx "callee")
-        ( Omlir_bindings.BuiltinAttributes.mlirFlatSymbolRefAttrGet
-            ctx.MlirContext.raw (StringRef.of_string name).raw
-        |> fun raw -> { Attribute.raw } ) ];
-  Operation.State.add_operands state args;
-  Operation.State.add_results state [res_type];
-  let op = Operation.create state in
-  append block op;
-  Operation.get_result op 0
+  with_block builder block (fun () ->
+      Ocaml_ops.Extern_call_op.create_value builder ~callee:name ~args
+        ~result_type loc)
 
 let is_constr_type path ty =
   match Types.get_desc ty with
@@ -403,49 +263,34 @@ let find_linkage_name cu field_name =
       names;
     match !found with Some name -> name | None -> target_prefix)
 
-let create_call builder loc block module_name_opt function_name mangled_name
-    args res_type =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let state = Operation.State.get "ocaml.call" loc in
-  let attrs =
-    [ named_string_attr ctx "function_name" function_name;
-      named_string_attr ctx "mangled_name" mangled_name ]
-  in
-  let attrs =
-    match module_name_opt with
-    | Some mod_name -> named_string_attr ctx "module_name" mod_name :: attrs
-    | None -> attrs
-  in
-  Operation.State.add_attributes state attrs;
-  Operation.State.add_operands state args;
-  Operation.State.add_results state [res_type];
-  let op = Operation.create state in
-  append block op;
-  Operation.get_result op 0
+let create_call builder loc block module_name function_name mangled_name args
+    result_type =
+  with_block builder block (fun () ->
+      Ocaml_ops.Call_op.create_value builder ?module_name ~function_name
+        ~mangled_name ~args ~result_type loc)
 
 (* The body block carries the parameters as block arguments; the caller fills it
    in and terminates it with ocaml.return. *)
-let create_function builder loc module_block name mangled_name param_types
+let create_function builder loc module_block sym_name mangled_name param_types
     result_type =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let state = Operation.State.get "ocaml.function" loc in
-  Operation.State.add_attributes state
-    [ named_string_attr ctx "sym_name" name;
-      named_string_attr ctx "mangled_name" mangled_name;
-      named_type_attr ctx "function_type"
-        (Builders.OpBuilder.get_function_type builder param_types [result_type])
-    ];
-  let region = Operation.Region.create () in
+  let body = Operation.Region.create () in
   let block = Operation.Block.create_with_args ~arg_types:param_types ~loc in
-  Operation.Region.append_owned_block region block;
-  Operation.State.add_owned_regions state [region];
-  append module_block (Operation.create state);
+  Operation.Region.append_owned_block body block;
+  let function_type =
+    OpBuilder.get_function_type builder param_types [result_type]
+  in
+  ignore
+    (with_block builder module_block (fun () ->
+         Ocaml_ops.Function_op.create builder ~sym_name ~mangled_name
+           ~function_type ~body loc)
+      : Operation.t);
   block
 
-let create_return loc block value =
-  let state = Operation.State.get "ocaml.return" loc in
-  Operation.State.add_operands state [value];
-  append block (Operation.create state)
+let create_return builder loc block value =
+  ignore
+    (with_block builder block (fun () ->
+         Ocaml_ops.Return_op.create builder ~value loc)
+      : Operation.t)
 
 let rec compile_expr env builder module_block block created_externs
     (expr : Typedtree.expression) =
@@ -544,9 +389,9 @@ let rec compile_expr env builder module_block block created_externs
         | None -> fallback ())
       | _ -> fallback ()
     in
-    let logical op_name =
+    let logical create_op =
       match args with
-      | [lhs; rhs] -> Some (create_logical builder loc block op_name lhs rhs)
+      | [lhs; rhs] -> Some (create_logical builder loc block create_op lhs rhs)
       | _ -> fallback ()
     in
     let float_binop op_name =
@@ -579,8 +424,8 @@ let rec compile_expr env builder module_block block created_externs
     (* physical ==, != : ints only *)
     | "%eq" -> cmp "eq"
     | "%noteq" -> cmp "ne"
-    | "%sequand" -> logical "ocaml.and"
-    | "%sequor" -> logical "ocaml.or"
+    | "%sequand" -> logical Ocaml_ops.And_op.create_value
+    | "%sequor" -> logical Ocaml_ops.Or_op.create_value
     | "%boolnot" -> (
       match args with
       | [value] -> Some (create_not builder loc block value)
@@ -730,7 +575,7 @@ let compile_function builder module_block created_externs id params
       params
   in
   match compile_expr env builder module_block block created_externs body with
-  | Some value -> create_return loc block value
+  | Some value -> create_return builder loc block value
   | None ->
     Ocaml_location.raise_errorf ~loc:body.exp_loc "unsupported function body"
 
@@ -783,30 +628,24 @@ let compile_from_typed ~module_name ~output_prefix ~ppf_dump _impl =
   Bindings.Ir.mlirContextLoadAllAvailableDialects ctx.raw;
   Bindings.RegisterEverything.mlirRegisterAllLLVMTranslations ctx.raw;
   Bindings.Ir.mlirDialectRegistryDestroy registry;
-  let builder = Builders.OpBuilder.create ctx in
-  let loc = Builders.OpBuilder.get_unknown_loc builder in
+  let builder = OpBuilder.create ctx in
+  let loc = OpBuilder.get_unknown_loc builder in
   (* Create ocaml.module operation as the top-level operation. *)
-  let state = Operation.State.get "ocaml.module" loc in
-  let sym_name_attr =
-    Attribute.get_named
-      (Identifier.get ctx "sym_name")
-      (Attribute.get_string ctx module_name)
-  in
-  Operation.State.add_attributes state [sym_name_attr];
   let region = Operation.Region.create () in
   let block = Operation.Block.create () in
   Operation.Region.append_owned_block region block;
-  Operation.State.add_owned_regions state [region];
-  let ocaml_mod = Operation.create state in
+  let ocaml_mod =
+    Ocaml_ops.Module_op.create builder ~sym_name:module_name ~body:region loc
+  in
   let created_externs = ref StringSet.empty in
   (* Create ocaml.entry operation *)
-  let entry_state = Operation.State.get "ocaml.entry" loc in
   let entry_region = Operation.Region.create () in
   let entry_block = Operation.Block.create () in
   Operation.Region.append_owned_block entry_region entry_block;
-  Operation.State.add_owned_regions entry_state [entry_region];
-  let ocaml_entry = Operation.create entry_state in
-  Operation.append_owned_operation block ocaml_entry;
+  ignore
+    (with_block builder block (fun () ->
+         Ocaml_ops.Entry_op.create builder ~body:entry_region loc)
+      : Operation.t);
   compile_structure builder block entry_block created_externs _impl;
   (* Pass the raw pointers to the C++ FFI *)
   let raw_op = Bindings.Ir.mlir_operation_ptr ocaml_mod.raw in
