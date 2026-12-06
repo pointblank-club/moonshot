@@ -149,18 +149,24 @@ let%expect_test "if-then-else basic" =
     Generated object file: <path_to_object_file>
     ocaml.module @If_then_else_basic {
       ocaml.entry {
-        %0 = ocaml.constant 3 : !ocaml.int
-        %1 = ocaml.constant 5 : !ocaml.int
-        %2 = ocaml.cmp "lt" %0, %1 : !ocaml.int -> !ocaml.bool
+        %0 = ocaml.constant 3 : !ocaml.int loc(#loc1)
+        %1 = ocaml.constant 5 : !ocaml.int loc(#loc2)
+        %2 = ocaml.cmp "lt" %0, %1 : !ocaml.int -> !ocaml.bool loc(#loc1)
         %3 = ocaml.if_then_else %2 : !ocaml.bool -> !ocaml.int then {
-          %4 = ocaml.constant 10 : !ocaml.int
-          ocaml.yield %4 : !ocaml.int
+          %4 = ocaml.constant 10 : !ocaml.int loc(#loc4)
+          ocaml.yield %4 : !ocaml.int loc(#loc3)
         } else {
-          %4 = ocaml.constant 20 : !ocaml.int
-          ocaml.yield %4 : !ocaml.int
-        }
-      }
-    }
+          %4 = ocaml.constant 20 : !ocaml.int loc(#loc5)
+          ocaml.yield %4 : !ocaml.int loc(#loc3)
+        } loc(#loc3)
+      } loc(#loc)
+    } loc(#loc)
+    #loc = loc(unknown)
+    #loc1 = loc("if_then_else_basic.ml":3:16)
+    #loc2 = loc("if_then_else_basic.ml":3:20)
+    #loc3 = loc("if_then_else_basic.ml":3:13)
+    #loc4 = loc("if_then_else_basic.ml":3:27)
+    #loc5 = loc("if_then_else_basic.ml":3:35)
     |}];
   verify_std_mlir t;
   [%expect
@@ -191,21 +197,19 @@ let%expect_test "if-then-else basic" =
       llvm.mlir.global external @camlIf_then_else_basic__data_end(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlIf_then_else_basic__code_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlIf_then_else_basic__code_end(0 : i64) {addr_space = 0 : i32} : i64
-      llvm.mlir.global external @camlIf_then_else_basic__frametable(0 : i64) {addr_space = 0 : i32} : i64
     }
     |}];
   verify_llvm t;
   [%expect
     {|
-    ; ModuleID = 'LLVMDialectModule'
-    source_filename = "LLVMDialectModule"
+    ; ModuleID = 'if_then_else_basic.ml'
+    source_filename = "if_then_else_basic.ml"
 
     @camlIf_then_else_basic__gc_roots = global i64 0
     @camlIf_then_else_basic__data_begin = global i64 0
     @camlIf_then_else_basic__data_end = global i64 0
     @camlIf_then_else_basic__code_begin = global i64 0
     @camlIf_then_else_basic__code_end = global i64 0
-    @camlIf_then_else_basic__frametable = global i64 0
 
     define i64 @camlIf_then_else_basic__entry() {
       br i1 true, label %1, label %2
@@ -222,8 +226,10 @@ let%expect_test "if-then-else basic" =
     }
 
     !llvm.module.flags = !{!0}
+    !llvm.ident = !{!1}
 
     !0 = !{i32 2, !"Debug Info Version", i32 3}
+    !1 = !{!"OCaml MLIR dialect unknown"}
     |}]
 
 let%expect_test "if-then-else nested complex" =
@@ -251,61 +257,86 @@ let%expect_test "if-then-else nested complex" =
     {|
     ocaml.module @If_then_else_complex {
       ocaml.entry {
-        %0 = ocaml.constant 1 : !ocaml.int
-        %1 = ocaml.constant 2 : !ocaml.int
-        %2 = ocaml.cmp "lt" %0, %1 : !ocaml.int -> !ocaml.bool
+        %0 = ocaml.constant 1 : !ocaml.int loc(#loc1)
+        %1 = ocaml.constant 2 : !ocaml.int loc(#loc2)
+        %2 = ocaml.cmp "lt" %0, %1 : !ocaml.int -> !ocaml.bool loc(#loc1)
         %3 = ocaml.if_then_else %2 : !ocaml.bool -> !ocaml.int then {
-          %5 = ocaml.constant 3 : !ocaml.int
-          %6 = ocaml.constant 4 : !ocaml.int
-          %7 = ocaml.cmp "lt" %5, %6 : !ocaml.int -> !ocaml.bool
+          %5 = ocaml.constant 3 : !ocaml.int loc(#loc4)
+          %6 = ocaml.constant 4 : !ocaml.int loc(#loc5)
+          %7 = ocaml.cmp "lt" %5, %6 : !ocaml.int -> !ocaml.bool loc(#loc4)
           %8 = ocaml.if_then_else %7 : !ocaml.bool -> !ocaml.int then {
-            %9 = ocaml.constant 5 : !ocaml.int
-            %10 = ocaml.constant 6 : !ocaml.int
-            %11 = ocaml.cmp "lt" %9, %10 : !ocaml.int -> !ocaml.bool
+            %9 = ocaml.constant 5 : !ocaml.int loc(#loc7)
+            %10 = ocaml.constant 6 : !ocaml.int loc(#loc8)
+            %11 = ocaml.cmp "lt" %9, %10 : !ocaml.int -> !ocaml.bool loc(#loc7)
             %12 = ocaml.if_then_else %11 : !ocaml.bool -> !ocaml.int then {
-              %13 = ocaml.constant 10 : !ocaml.int
-              ocaml.yield %13 : !ocaml.int
+              %13 = ocaml.constant 10 : !ocaml.int loc(#loc10)
+              ocaml.yield %13 : !ocaml.int loc(#loc9)
             } else {
-              %13 = ocaml.constant 20 : !ocaml.int
-              ocaml.yield %13 : !ocaml.int
-            }
-            ocaml.yield %12 : !ocaml.int
+              %13 = ocaml.constant 20 : !ocaml.int loc(#loc11)
+              ocaml.yield %13 : !ocaml.int loc(#loc9)
+            } loc(#loc9)
+            ocaml.yield %12 : !ocaml.int loc(#loc6)
           } else {
-            %9 = ocaml.constant 7 : !ocaml.int
-            %10 = ocaml.constant 8 : !ocaml.int
-            %11 = ocaml.cmp "lt" %9, %10 : !ocaml.int -> !ocaml.bool
+            %9 = ocaml.constant 7 : !ocaml.int loc(#loc12)
+            %10 = ocaml.constant 8 : !ocaml.int loc(#loc13)
+            %11 = ocaml.cmp "lt" %9, %10 : !ocaml.int -> !ocaml.bool loc(#loc12)
             %12 = ocaml.if_then_else %11 : !ocaml.bool -> !ocaml.int then {
-              %13 = ocaml.constant 30 : !ocaml.int
-              ocaml.yield %13 : !ocaml.int
+              %13 = ocaml.constant 30 : !ocaml.int loc(#loc15)
+              ocaml.yield %13 : !ocaml.int loc(#loc14)
             } else {
-              %13 = ocaml.constant 40 : !ocaml.int
-              ocaml.yield %13 : !ocaml.int
-            }
-            ocaml.yield %12 : !ocaml.int
-          }
-          ocaml.yield %8 : !ocaml.int
+              %13 = ocaml.constant 40 : !ocaml.int loc(#loc16)
+              ocaml.yield %13 : !ocaml.int loc(#loc14)
+            } loc(#loc14)
+            ocaml.yield %12 : !ocaml.int loc(#loc6)
+          } loc(#loc6)
+          ocaml.yield %8 : !ocaml.int loc(#loc3)
         } else {
-          %5 = ocaml.constant 9 : !ocaml.int
-          %6 = ocaml.constant 10 : !ocaml.int
-          %7 = ocaml.cmp "lt" %5, %6 : !ocaml.int -> !ocaml.bool
+          %5 = ocaml.constant 9 : !ocaml.int loc(#loc17)
+          %6 = ocaml.constant 10 : !ocaml.int loc(#loc18)
+          %7 = ocaml.cmp "lt" %5, %6 : !ocaml.int -> !ocaml.bool loc(#loc17)
           %8 = ocaml.if_then_else %7 : !ocaml.bool -> !ocaml.int then {
-            %9 = ocaml.constant 50 : !ocaml.int
-            ocaml.yield %9 : !ocaml.int
+            %9 = ocaml.constant 50 : !ocaml.int loc(#loc20)
+            ocaml.yield %9 : !ocaml.int loc(#loc19)
           } else {
-            %9 = ocaml.constant 60 : !ocaml.int
-            ocaml.yield %9 : !ocaml.int
-          }
-          ocaml.yield %8 : !ocaml.int
-        }
-        %4 = ocaml.extern_call @print_int(%3) : (!ocaml.int) -> !ocaml.unit
-      }
-      ocaml.extern @print_int {target = "print_int"} : (!ocaml.int) -> !ocaml.unit
-    }
+            %9 = ocaml.constant 60 : !ocaml.int loc(#loc21)
+            ocaml.yield %9 : !ocaml.int loc(#loc19)
+          } loc(#loc19)
+          ocaml.yield %8 : !ocaml.int loc(#loc3)
+        } loc(#loc3)
+        %4 = ocaml.extern_call @print_int(%3) : (!ocaml.int) -> !ocaml.unit loc(#loc22)
+      } loc(#loc)
+      ocaml.extern @print_int {target = "print_int"} : (!ocaml.int) -> !ocaml.unit loc(#loc22)
+    } loc(#loc)
+    #loc = loc(unknown)
+    #loc1 = loc("if_then_else_complex.ml":5:10)
+    #loc2 = loc("if_then_else_complex.ml":5:14)
+    #loc3 = loc("if_then_else_complex.ml":5:7)
+    #loc4 = loc("if_then_else_complex.ml":6:12)
+    #loc5 = loc("if_then_else_complex.ml":6:16)
+    #loc6 = loc("if_then_else_complex.ml":6:9)
+    #loc7 = loc("if_then_else_complex.ml":7:14)
+    #loc8 = loc("if_then_else_complex.ml":7:18)
+    #loc9 = loc("if_then_else_complex.ml":7:11)
+    #loc10 = loc("if_then_else_complex.ml":7:25)
+    #loc11 = loc("if_then_else_complex.ml":7:33)
+    #loc12 = loc("if_then_else_complex.ml":8:17)
+    #loc13 = loc("if_then_else_complex.ml":8:21)
+    #loc14 = loc("if_then_else_complex.ml":8:14)
+    #loc15 = loc("if_then_else_complex.ml":9:11)
+    #loc16 = loc("if_then_else_complex.ml":11:11)
+    #loc17 = loc("if_then_else_complex.ml":13:12)
+    #loc18 = loc("if_then_else_complex.ml":13:16)
+    #loc19 = loc("if_then_else_complex.ml":13:9)
+    #loc20 = loc("if_then_else_complex.ml":13:24)
+    #loc21 = loc("if_then_else_complex.ml":13:32)
+    #loc22 = loc("if_then_else_complex.ml":14:14)
     |}];
   verify_std_mlir t;
   [%expect
     {|
     module {
+      llvm.func @caml_c_call(i64, i64, !llvm.ptr, i64) -> i64
+      llvm.mlir.global external thread_local @caml_state() {addr_space = 0 : i32} : !llvm.ptr
       llvm.func @print_int(i64) -> i64
       llvm.func @camlIf_then_else_complex__entry() -> i64 {
         %0 = llvm.mlir.constant(3 : i64) : i64
@@ -384,30 +415,40 @@ let%expect_test "if-then-else nested complex" =
       ^bb14(%49: i64):  // 2 preds: ^bb12, ^bb13
         llvm.br ^bb15(%49 : i64)
       ^bb15(%50: i64):  // 2 preds: ^bb10, ^bb14
-        %51 = llvm.call @print_int(%50) : (i64) -> i64
-        %52 = llvm.mlir.constant(1 : i64) : i64
-        llvm.return %52 : i64
+        %51 = llvm.mlir.addressof @caml_state : !llvm.ptr
+        %52 = llvm.load %51 : !llvm.ptr -> !llvm.ptr
+        %53 = llvm.ptrtoint %52 : !llvm.ptr to i64
+        %54 = llvm.getelementptr %52[8] : (!llvm.ptr) -> !llvm.ptr, i8
+        %55 = llvm.load %54 : !llvm.ptr -> !llvm.ptr
+        %56 = llvm.ptrtoint %55 : !llvm.ptr to i64
+        %57 = llvm.mlir.addressof @print_int : !llvm.ptr
+        %58 = llvm.mlir.constant(0 : i64) : i64
+        %59 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
+        %60 = llvm.call %59(%53, %56, %57, %58, %50) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, i64) -> i64
+        %61 = llvm.mlir.constant(1 : i64) : i64
+        llvm.return %61 : i64
       }
       llvm.mlir.global external @camlIf_then_else_complex__gc_roots(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlIf_then_else_complex__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlIf_then_else_complex__data_end(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlIf_then_else_complex__code_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlIf_then_else_complex__code_end(0 : i64) {addr_space = 0 : i32} : i64
-      llvm.mlir.global external @camlIf_then_else_complex__frametable(0 : i64) {addr_space = 0 : i32} : i64
     }
     |}];
   verify_llvm t;
   [%expect
     {|
-    ; ModuleID = 'LLVMDialectModule'
-    source_filename = "LLVMDialectModule"
+    ; ModuleID = 'if_then_else_complex.ml'
+    source_filename = "if_then_else_complex.ml"
 
+    @caml_state = external thread_local global ptr
     @camlIf_then_else_complex__gc_roots = global i64 0
     @camlIf_then_else_complex__data_begin = global i64 0
     @camlIf_then_else_complex__data_end = global i64 0
     @camlIf_then_else_complex__code_begin = global i64 0
     @camlIf_then_else_complex__code_end = global i64 0
-    @camlIf_then_else_complex__frametable = global i64 0
+
+    declare cc129 i64 @caml_c_call(i64, i64, ptr, i64)
 
     declare i64 @print_int(i64)
 
@@ -462,13 +503,20 @@ let%expect_test "if-then-else nested complex" =
 
     19:                                               ; preds = %12, %17
       %20 = phi i64 [ %18, %17 ], [ %13, %12 ]
-      %21 = call i64 @print_int(i64 %20)
+      %21 = load ptr, ptr @caml_state, align 8
+      %22 = ptrtoint ptr %21 to i64
+      %23 = getelementptr i8, ptr %21, i32 8
+      %24 = load ptr, ptr %23, align 8
+      %25 = ptrtoint ptr %24 to i64
+      %26 = call cc129 i64 @caml_c_call(i64 %22, i64 %25, ptr @print_int, i64 0, i64 %20)
       ret i64 1
     }
 
     !llvm.module.flags = !{!0}
+    !llvm.ident = !{!1}
 
     !0 = !{i32 2, !"Debug Info Version", i32 3}
+    !1 = !{!"OCaml MLIR dialect unknown"}
     |}];
   verify_stdout t;
   [%expect {| 10 |}]
@@ -487,18 +535,24 @@ let%expect_test "if-then-else float" =
     {|
     ocaml.module @If_then_else_float {
       ocaml.entry {
-        %0 = ocaml.constant 3.000000e+00 : f64 : !ocaml.float
-        %1 = ocaml.constant 5.000000e+00 : f64 : !ocaml.float
-        %2 = ocaml.cmp "lt" %0, %1 : !ocaml.float -> !ocaml.bool
+        %0 = ocaml.constant 3.000000e+00 : f64 : !ocaml.float loc(#loc1)
+        %1 = ocaml.constant 5.000000e+00 : f64 : !ocaml.float loc(#loc2)
+        %2 = ocaml.cmp "lt" %0, %1 : !ocaml.float -> !ocaml.bool loc(#loc1)
         %3 = ocaml.if_then_else %2 : !ocaml.bool -> !ocaml.float then {
-          %4 = ocaml.constant 1.000000e+01 : f64 : !ocaml.float
-          ocaml.yield %4 : !ocaml.float
+          %4 = ocaml.constant 1.000000e+01 : f64 : !ocaml.float loc(#loc4)
+          ocaml.yield %4 : !ocaml.float loc(#loc3)
         } else {
-          %4 = ocaml.constant 2.000000e+01 : f64 : !ocaml.float
-          ocaml.yield %4 : !ocaml.float
-        }
-      }
-    }
+          %4 = ocaml.constant 2.000000e+01 : f64 : !ocaml.float loc(#loc5)
+          ocaml.yield %4 : !ocaml.float loc(#loc3)
+        } loc(#loc3)
+      } loc(#loc)
+    } loc(#loc)
+    #loc = loc(unknown)
+    #loc1 = loc("if_then_else_float.ml":3:16)
+    #loc2 = loc("if_then_else_float.ml":3:22)
+    #loc3 = loc("if_then_else_float.ml":3:13)
+    #loc4 = loc("if_then_else_float.ml":3:31)
+    #loc5 = loc("if_then_else_float.ml":3:41)
     |}];
   verify_std_mlir t;
   [%expect
@@ -539,14 +593,13 @@ let%expect_test "if-then-else float" =
       llvm.mlir.global external @camlIf_then_else_float__data_end(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlIf_then_else_float__code_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlIf_then_else_float__code_end(0 : i64) {addr_space = 0 : i32} : i64
-      llvm.mlir.global external @camlIf_then_else_float__frametable(0 : i64) {addr_space = 0 : i32} : i64
     }
     |}];
   verify_llvm t;
   [%expect
     {|
-    ; ModuleID = 'LLVMDialectModule'
-    source_filename = "LLVMDialectModule"
+    ; ModuleID = 'if_then_else_float.ml'
+    source_filename = "if_then_else_float.ml"
 
     @camlIf_then_else_float.1 = constant [16 x i8] c"\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\08@"
     @camlIf_then_else_float.2 = constant [16 x i8] c"\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\14@"
@@ -557,7 +610,6 @@ let%expect_test "if-then-else float" =
     @camlIf_then_else_float__data_end = global i64 0
     @camlIf_then_else_float__code_begin = global i64 0
     @camlIf_then_else_float__code_end = global i64 0
-    @camlIf_then_else_float__frametable = global i64 0
 
     define i64 @camlIf_then_else_float__entry() {
       %1 = load double, ptr getelementptr inbounds nuw (i8, ptr @camlIf_then_else_float.1, i64 8), align 8
@@ -579,8 +631,10 @@ let%expect_test "if-then-else float" =
     }
 
     !llvm.module.flags = !{!0}
+    !llvm.ident = !{!1}
 
     !0 = !{i32 2, !"Debug Info Version", i32 3}
+    !1 = !{!"OCaml MLIR dialect unknown"}
     |}]
 
 let%expect_test "if-then basic" =
@@ -597,18 +651,23 @@ let%expect_test "if-then basic" =
     {|
     ocaml.module @If_then_basic {
       ocaml.entry {
-        %0 = ocaml.constant 3 : !ocaml.int
-        %1 = ocaml.constant 5 : !ocaml.int
-        %2 = ocaml.cmp "lt" %0, %1 : !ocaml.int -> !ocaml.bool
+        %0 = ocaml.constant 3 : !ocaml.int loc(#loc1)
+        %1 = ocaml.constant 5 : !ocaml.int loc(#loc2)
+        %2 = ocaml.cmp "lt" %0, %1 : !ocaml.int -> !ocaml.bool loc(#loc1)
         %3 = ocaml.if_then_else %2 : !ocaml.bool -> !ocaml.unit then {
-          %4 = ocaml.constant unit : !ocaml.unit
-          ocaml.yield %4 : !ocaml.unit
+          %4 = ocaml.constant unit : !ocaml.unit loc(#loc4)
+          ocaml.yield %4 : !ocaml.unit loc(#loc3)
         } else {
-          %4 = ocaml.constant unit : !ocaml.unit
-          ocaml.yield %4 : !ocaml.unit
-        }
-      }
-    }
+          %4 = ocaml.constant unit : !ocaml.unit loc(#loc3)
+          ocaml.yield %4 : !ocaml.unit loc(#loc3)
+        } loc(#loc3)
+      } loc(#loc)
+    } loc(#loc)
+    #loc = loc(unknown)
+    #loc1 = loc("if_then_basic.ml":3:16)
+    #loc2 = loc("if_then_basic.ml":3:20)
+    #loc3 = loc("if_then_basic.ml":3:13)
+    #loc4 = loc("if_then_basic.ml":3:27)
     |}];
   verify_std_mlir t;
   [%expect
@@ -639,21 +698,19 @@ let%expect_test "if-then basic" =
       llvm.mlir.global external @camlIf_then_basic__data_end(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlIf_then_basic__code_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlIf_then_basic__code_end(0 : i64) {addr_space = 0 : i32} : i64
-      llvm.mlir.global external @camlIf_then_basic__frametable(0 : i64) {addr_space = 0 : i32} : i64
     }
     |}];
   verify_llvm t;
   [%expect
     {|
-    ; ModuleID = 'LLVMDialectModule'
-    source_filename = "LLVMDialectModule"
+    ; ModuleID = 'if_then_basic.ml'
+    source_filename = "if_then_basic.ml"
 
     @camlIf_then_basic__gc_roots = global i64 0
     @camlIf_then_basic__data_begin = global i64 0
     @camlIf_then_basic__data_end = global i64 0
     @camlIf_then_basic__code_begin = global i64 0
     @camlIf_then_basic__code_end = global i64 0
-    @camlIf_then_basic__frametable = global i64 0
 
     define i64 @camlIf_then_basic__entry() {
       br i1 true, label %1, label %2
@@ -670,8 +727,10 @@ let%expect_test "if-then basic" =
     }
 
     !llvm.module.flags = !{!0}
+    !llvm.ident = !{!1}
 
     !0 = !{i32 2, !"Debug Info Version", i32 3}
+    !1 = !{!"OCaml MLIR dialect unknown"}
     |}]
 
 let%expect_test "if-then-else execution" =

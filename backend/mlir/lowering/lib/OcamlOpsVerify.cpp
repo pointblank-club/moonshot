@@ -12,7 +12,7 @@ LogicalResult ocaml::IfThenElseOp::verify() {
     if (block.empty())
       return emitOpError(std::string(name) +
                          " region entry block cannot be empty");
-    auto yieldOp = dyn_cast<ocaml::YieldOp>(block.getTerminator());
+    auto yieldOp = dyn_cast<ocaml::YieldOp>(&block.back());
     if (!yieldOp)
       return emitOpError(std::string(name) +
                          " region terminator must be ocaml.yield");

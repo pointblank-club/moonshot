@@ -200,7 +200,7 @@ def YieldOp : OCaml_Op<"yield", [Terminator, ReturnLike]> {
   let assemblyFormat = "$value attr-dict `:` type($value)";
 }
 
-def IfThenElseOp : OCaml_Op<"if_then_else"> {
+def IfThenElseOp : OCaml_Op<"if_then_else", [NoTerminator]> {
   let summary = "An OCaml if-then-else expression";
   let description = [{
     Evaluates `cond` (a tagged OCaml bool: false=1, true=3).

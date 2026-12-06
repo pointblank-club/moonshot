@@ -148,7 +148,9 @@ struct IfThenElseOpLowering : public OpConversionPattern<ocaml::IfThenElseOp> {
     // 2. mergeBlocks moves region ops into parent region.
     // 3. Only then emit llvm.br, now in parent region, valid target.
     Block *thenRegionBlock = &op.getThenRegion().front();
-    auto thenYield = dyn_cast<ocaml::YieldOp>(thenRegionBlock->getTerminator());
+    if (thenRegionBlock->empty())
+      return rewriter.notifyMatchFailure(op, "then region is empty");
+    auto thenYield = dyn_cast<ocaml::YieldOp>(&thenRegionBlock->back());
     if (!thenYield)
       return rewriter.notifyMatchFailure(
           op, "then region terminator is not ocaml.yield");
@@ -160,7 +162,9 @@ struct IfThenElseOpLowering : public OpConversionPattern<ocaml::IfThenElseOp> {
 
     // Process else-region: same pattern.
     Block *elseRegionBlock = &op.getElseRegion().front();
-    auto elseYield = dyn_cast<ocaml::YieldOp>(elseRegionBlock->getTerminator());
+    if (elseRegionBlock->empty())
+      return rewriter.notifyMatchFailure(op, "else region is empty");
+    auto elseYield = dyn_cast<ocaml::YieldOp>(&elseRegionBlock->back());
     if (!elseYield)
       return rewriter.notifyMatchFailure(
           op, "else region terminator is not ocaml.yield");
@@ -1101,6 +1105,17 @@ struct FloatArrayLenOpLowering
 
     rewriter.replaceOp(op, taggedLen.getResult());
     return success();
+  }
+};
+
+struct YieldOpLowering : public OpConversionPattern<ocaml::YieldOp> {
+  YieldOpLowering(const TypeConverter &typeConverter, MLIRContext *context,
+                  std::shared_ptr<ocaml::LoweringState> = nullptr)
+      : OpConversionPattern<ocaml::YieldOp>(typeConverter, context) {}
+
+  LogicalResult matchAndRewrite(ocaml::YieldOp, OpAdaptor,
+                                ConversionPatternRewriter &) const override {
+    return failure();
   }
 };
 
