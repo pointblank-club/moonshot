@@ -611,7 +611,8 @@ let rec compile_expr env builder module_block block created_externs
       | _ -> fallback ())
     | "%floatarray_safe_set" | "%floatarray_unsafe_set" -> (
       match args with
-      | [arr; idx; v] -> Some (create_float_array_set builder loc block arr idx v)
+      | [arr; idx; v] ->
+        Some (create_float_array_set builder loc block arr idx v)
       | _ -> fallback ())
     | "%floatarray_length" -> (
       match args with

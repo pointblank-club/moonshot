@@ -330,7 +330,8 @@ let%expect_test "float_array_constant" =
   |}
   in
   verify_mlir t;
-  [%expect {|
+  [%expect
+    {|
     ocaml.module @Float_array_constant {
       ocaml.entry {
         %0 = ocaml.constant 1.500000e+00 : f64 : !ocaml.float loc(#loc1)
@@ -346,7 +347,8 @@ let%expect_test "float_array_constant" =
     #loc4 = loc("float_array_constant.ml":2:15)
     |}];
   verify_std_mlir t;
-  [%expect {|
+  [%expect
+    {|
     module {
       llvm.func @caml_alloc(i64, i32) -> !llvm.ptr
       llvm.mlir.global external constant @camlFloat_array_constant.1("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\F8?") {addr_space = 0 : i32}
@@ -385,7 +387,8 @@ let%expect_test "float_array_constant" =
     }
     |}];
   verify_llvm t;
-  [%expect {|
+  [%expect
+    {|
     ; ModuleID = 'float_array_constant.ml'
     source_filename = "float_array_constant.ml"
 
@@ -442,7 +445,8 @@ let%expect_test "float_array_get_set_length" =
   |}
   in
   verify_mlir t;
-  [%expect {|
+  [%expect
+    {|
     #loc1 = loc("float_array_get_set_length.ml":9:7)
     ocaml.module @Float_array_get_set_length {
       ocaml.entry {
@@ -477,7 +481,8 @@ let%expect_test "float_array_get_set_length" =
     #loc12 = loc("float_array_get_set_length.ml":13:7)
     |}];
   verify_std_mlir t;
-  [%expect {|
+  [%expect
+    {|
     module {
       llvm.func @caml_copy_double(f64) -> i64
       llvm.func @caml_alloc(i64, i32) -> !llvm.ptr
@@ -546,7 +551,8 @@ let%expect_test "float_array_get_set_length" =
     }
     |}];
   verify_llvm t;
-  [%expect {|
+  [%expect
+    {|
     ; ModuleID = 'float_array_get_set_length.ml'
     source_filename = "float_array_get_set_length.ml"
 

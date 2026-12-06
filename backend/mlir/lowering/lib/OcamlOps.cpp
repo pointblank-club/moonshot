@@ -944,8 +944,7 @@ struct FloatArrayGetOpLowering
         LLVM::LoadOp::create(rewriter, loc, f64Type, gep.getResult());
 
     auto copyType = LLVM::LLVMFunctionType::get(i64Type, {f64Type}, false);
-    auto copyFunc =
-        ensureFunction(rewriter, loc, "caml_copy_double", copyType);
+    auto copyFunc = ensureFunction(rewriter, loc, "caml_copy_double", copyType);
     if (state)
       state->copyDoubleDeclared = true;
 
