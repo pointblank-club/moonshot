@@ -34,6 +34,10 @@ let ocaml_array_type ctx =
   let str = StringRef.of_string "!ocaml.array" in
   { Type.raw = Omlir_bindings.Ir.mlirTypeParseGet ctx.MlirContext.raw str.raw }
 
+let ocaml_float_array_type ctx =
+  let str = StringRef.of_string "!ocaml.float_array" in
+  { Type.raw = Omlir_bindings.Ir.mlirTypeParseGet ctx.MlirContext.raw str.raw }
+
 let ocaml_i64_type ctx =
   { Type.raw =
       Omlir_bindings.BuiltinTypes.mlirIntegerTypeGet ctx.MlirContext.raw 64
@@ -149,6 +153,42 @@ let create_array_length builder loc block arr =
   append block op;
   Operation.get_result op 0
 
+let create_alloc_float_array builder loc block elements =
+  let ctx = builder.Builders.OpBuilder.ctx in
+  let state = Operation.State.get "ocaml.alloc_float_array" loc in
+  Operation.State.add_operands state elements;
+  Operation.State.add_results state [ocaml_float_array_type ctx];
+  let op = Operation.create state in
+  append block op;
+  Operation.get_result op 0
+
+let create_float_array_get builder loc block arr index =
+  let ctx = builder.Builders.OpBuilder.ctx in
+  let state = Operation.State.get "ocaml.float_array_get" loc in
+  Operation.State.add_operands state [arr; index];
+  Operation.State.add_results state [ocaml_float_type ctx];
+  let op = Operation.create state in
+  append block op;
+  Operation.get_result op 0
+
+let create_float_array_set builder loc block arr index value =
+  let ctx = builder.Builders.OpBuilder.ctx in
+  let state = Operation.State.get "ocaml.float_array_set" loc in
+  Operation.State.add_operands state [arr; index; value];
+  Operation.State.add_results state [ocaml_unit_type ctx];
+  let op = Operation.create state in
+  append block op;
+  Operation.get_result op 0
+
+let create_float_array_length builder loc block arr =
+  let ctx = builder.Builders.OpBuilder.ctx in
+  let state = Operation.State.get "ocaml.float_array_length" loc in
+  Operation.State.add_operands state [arr];
+  Operation.State.add_results state [ocaml_int_type ctx];
+  let op = Operation.create state in
+  append block op;
+  Operation.get_result op 0
+
 let create_binop builder loc block op_name lhs rhs =
   let ctx = builder.Builders.OpBuilder.ctx in
   let state = Operation.State.get "ocaml.binop" loc in
@@ -169,6 +209,11 @@ let create_float_binop builder loc block op_name lhs rhs =
   append block op;
   Operation.get_result op 0
 
+let is_float_type ty =
+  match (Types.Transient_expr.repr ty).desc with
+  | Types.Tconstr (path, _, _) when Path.same path Predef.path_float -> true
+  | _ -> false
+
 let map_ocaml_type_to_mlir ctx ty =
   match (Types.Transient_expr.repr ty).desc with
   | Types.Tconstr (path, _, _) when Path.same path Predef.path_int ->
@@ -181,6 +226,10 @@ let map_ocaml_type_to_mlir ctx ty =
     ocaml_bool_type ctx
   | Types.Tconstr (path, _, _) when Path.same path Predef.path_unit ->
     ocaml_unit_type ctx
+  | Types.Tconstr (path, [elem_ty], _) when Path.same path Predef.path_array ->
+    if is_float_type elem_ty
+    then ocaml_float_array_type ctx
+    else ocaml_array_type ctx
   | Types.Tconstr (path, _, _) when Path.same path Predef.path_array ->
     ocaml_array_type ctx
   | _ ->
@@ -429,18 +478,15 @@ let rec compile_expr env builder module_block block created_externs
             | _ -> is_float_type e.Typedtree.exp_type)
           exprs
     in
+    let compiled_elems =
+      List.map
+        (compile_expr env builder module_block block created_externs)
+        exprs
+      |> List.filter_map Fun.id
+    in
     if is_float_elem
-    then
-      Ocaml_location.raise_errorf ~loc:expr.exp_loc
-        "Float arrays (ArrayOfFloats) are not supported yet"
-    else
-      let compiled_elems =
-        List.map
-          (compile_expr env builder module_block block created_externs)
-          exprs
-        |> List.filter_map Fun.id
-      in
-      Some (create_alloc_array builder loc block compiled_elems)
+    then Some (create_alloc_float_array builder loc block compiled_elems)
+    else Some (create_alloc_array builder loc block compiled_elems)
   | Texp_apply
       ( { exp_desc =
             Texp_ident
@@ -539,13 +585,17 @@ let rec compile_expr env builder module_block block created_externs
       match args with
       | [value] -> Some (create_not builder loc block value)
       | _ -> fallback ())
-    | "%array_safe_get" -> (
+    | "%array_safe_get" | "%array_unsafe_get" -> (
       match args with
       | [arr; idx] ->
-        let res_type =
-          map_ocaml_type_to_mlir builder.Builders.OpBuilder.ctx expr.exp_type
-        in
-        Some (create_array_get builder loc block arr idx res_type)
+        let is_float_res = is_float_type expr.exp_type in
+        if is_float_res
+        then Some (create_float_array_get builder loc block arr idx)
+        else
+          let res_type =
+            map_ocaml_type_to_mlir builder.Builders.OpBuilder.ctx expr.exp_type
+          in
+          Some (create_array_get builder loc block arr idx res_type)
       | _ -> fallback ())
     | "%array_safe_set" -> (
       match args with
@@ -554,6 +604,19 @@ let rec compile_expr env builder module_block block created_externs
     | "%array_length" -> (
       match args with
       | [arr] -> Some (create_array_length builder loc block arr)
+      | _ -> fallback ())
+    | "%floatarray_safe_get" | "%floatarray_unsafe_get" -> (
+      match args with
+      | [arr; idx] -> Some (create_float_array_get builder loc block arr idx)
+      | _ -> fallback ())
+    | "%floatarray_safe_set" | "%floatarray_unsafe_set" -> (
+      match args with
+      | [arr; idx; v] ->
+        Some (create_float_array_set builder loc block arr idx v)
+      | _ -> fallback ())
+    | "%floatarray_length" -> (
+      match args with
+      | [arr] -> Some (create_float_array_length builder loc block arr)
       | _ -> fallback ())
     | _ -> fallback ())
   | Texp_let (_, bindings, body) ->

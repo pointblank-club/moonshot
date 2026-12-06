@@ -161,4 +161,36 @@ def ArrayLenOp : OCaml_Op<"array_length"> {
       "$array attr-dict `:` type($array) `->` type($result)";
 }
 
+def AllocFloatArrayOp : OCaml_Op<"alloc_float_array"> {
+  let summary = "Allocates an OCaml float array block on the heap with initial values";
+  let arguments = (ins Variadic<FloatType>:$elements);
+  let results = (outs FloatArrayType:$result);
+  let assemblyFormat =
+      "`(` $elements `)` attr-dict `:` functional-type($elements, results)";
+}
+
+def FloatArrayGetOp : OCaml_Op<"float_array_get"> {
+  let summary = "Gets an element from an OCaml float array";
+  let arguments = (ins FloatArrayType:$array, IntType:$index);
+  let results = (outs FloatType:$result);
+  let assemblyFormat =
+      "$array `[` $index `]` attr-dict `:` type($array) `,` type($index) `->` type($result)";
+}
+
+def FloatArraySetOp : OCaml_Op<"float_array_set"> {
+  let summary = "Sets an element in an OCaml float array";
+  let arguments = (ins FloatArrayType:$array, IntType:$index, FloatType:$value);
+  let results = (outs UnitType:$result);
+  let assemblyFormat =
+      "$array `[` $index `]` `=` $value attr-dict `:` type($array) `,` type($index) `,` type($value) `->` type($result)";
+}
+
+def FloatArrayLenOp : OCaml_Op<"float_array_length"> {
+  let summary = "Gets the length of an OCaml float array as a tagged int";
+  let arguments = (ins FloatArrayType:$array);
+  let results = (outs IntType:$result);
+  let assemblyFormat =
+      "$array attr-dict `:` type($array) `->` type($result)";
+}
+
 #endif // OCAML_OPS
