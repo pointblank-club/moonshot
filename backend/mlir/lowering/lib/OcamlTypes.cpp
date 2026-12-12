@@ -204,4 +204,8 @@ LogicalResult FloatArrayType::constLowering(OpBuilder &builder, Attribute value,
       builder, loc, result, stringIndex, symNameVal, globalValStr);
 }
 
+LogicalResult RecordType::constLowering(OpBuilder &, Attribute, Location,
+                                        Value &, unsigned &, StringRef) const {
+  return failure();
+}
 } // namespace ocaml

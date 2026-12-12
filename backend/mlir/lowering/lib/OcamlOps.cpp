@@ -1119,6 +1119,106 @@ struct YieldOpLowering : public OpConversionPattern<ocaml::YieldOp> {
   }
 };
 
+struct AllocRecordOpLowering
+    : public OpConversionPattern<ocaml::AllocRecordOp> {
+  AllocRecordOpLowering(const TypeConverter &typeConverter,
+                        MLIRContext *context,
+                        std::shared_ptr<ocaml::LoweringState> = nullptr)
+      : OpConversionPattern<ocaml::AllocRecordOp>(typeConverter, context) {}
+
+  LogicalResult
+  matchAndRewrite(ocaml::AllocRecordOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    auto ptrType = LLVM::LLVMPointerType::get(getContext());
+    auto i64Type = rewriter.getI64Type();
+    auto i32Type = rewriter.getI32Type();
+
+    size_t numFields = op.getFields().size();
+    auto sizeConst =
+        LLVM::ConstantOp::create(rewriter, loc, i64Type, numFields);
+    auto tagConst = LLVM::ConstantOp::create(rewriter, loc, i32Type, 0);
+
+    auto allocFuncType =
+        LLVM::LLVMFunctionType::get(ptrType, {i64Type, i32Type}, false);
+    auto allocFunc = ensureFunction(rewriter, loc, "caml_alloc", allocFuncType);
+
+    auto callAlloc = LLVM::CallOp::create(rewriter, loc, allocFunc,
+                                          ValueRange{sizeConst, tagConst});
+    Value recPtr = callAlloc.getResult();
+
+    for (size_t i = 0; i < numFields; ++i) {
+      Value fieldVal = adaptor.getFields()[i];
+      auto idxConst = LLVM::ConstantOp::create(rewriter, loc, i64Type, i);
+      auto gep = LLVM::GEPOp::create(
+          rewriter, loc, ptrType, i64Type, recPtr,
+          ArrayRef<LLVM::GEPArg>{LLVM::GEPArg(idxConst.getResult())},
+          LLVM::GEPNoWrapFlags::none, {});
+      LLVM::StoreOp::create(rewriter, loc, fieldVal, gep.getResult());
+    }
+
+    rewriter.replaceOp(op, recPtr);
+    return success();
+  }
+};
+
+struct RecordGetOpLowering : public OpConversionPattern<ocaml::RecordGetOp> {
+  RecordGetOpLowering(const TypeConverter &typeConverter, MLIRContext *context,
+                      std::shared_ptr<ocaml::LoweringState> = nullptr)
+      : OpConversionPattern<ocaml::RecordGetOp>(typeConverter, context) {}
+
+  LogicalResult
+  matchAndRewrite(ocaml::RecordGetOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    auto ptrType = LLVM::LLVMPointerType::get(getContext());
+    auto i64Type = rewriter.getI64Type();
+
+    auto idxConst = LLVM::ConstantOp::create(
+        rewriter, loc, i64Type, static_cast<int64_t>(op.getIndex()));
+    auto gep = LLVM::GEPOp::create(
+        rewriter, loc, ptrType, i64Type, adaptor.getRecord(),
+        ArrayRef<LLVM::GEPArg>{LLVM::GEPArg(idxConst.getResult())},
+        LLVM::GEPNoWrapFlags::none, {});
+
+    Type resultType = typeConverter->convertType(op.getResult().getType());
+    if (!resultType)
+      resultType = i64Type;
+
+    auto loadedVal =
+        LLVM::LoadOp::create(rewriter, loc, resultType, gep.getResult());
+    rewriter.replaceOp(op, loadedVal.getResult());
+    return success();
+  }
+};
+
+struct RecordSetOpLowering : public OpConversionPattern<ocaml::RecordSetOp> {
+  RecordSetOpLowering(const TypeConverter &typeConverter, MLIRContext *context,
+                      std::shared_ptr<ocaml::LoweringState> = nullptr)
+      : OpConversionPattern<ocaml::RecordSetOp>(typeConverter, context) {}
+
+  LogicalResult
+  matchAndRewrite(ocaml::RecordSetOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    auto ptrType = LLVM::LLVMPointerType::get(getContext());
+    auto i64Type = rewriter.getI64Type();
+
+    auto idxConst = LLVM::ConstantOp::create(
+        rewriter, loc, i64Type, static_cast<int64_t>(op.getIndex()));
+    auto gep = LLVM::GEPOp::create(
+        rewriter, loc, ptrType, i64Type, adaptor.getRecord(),
+        ArrayRef<LLVM::GEPArg>{LLVM::GEPArg(idxConst.getResult())},
+        LLVM::GEPNoWrapFlags::none, {});
+
+    LLVM::StoreOp::create(rewriter, loc, adaptor.getValue(), gep.getResult());
+
+    Value unitVal = LLVM::ConstantOp::create(rewriter, loc, i64Type, 1ULL);
+    rewriter.replaceOp(op, unitVal);
+    return success();
+  }
+};
+
 } // namespace
 
 /// Populates the rewrite pattern set with lowering patterns for OCaml

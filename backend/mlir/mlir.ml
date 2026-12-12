@@ -116,7 +116,7 @@ let is_float_type ty =
   | Types.Tconstr (path, _, _) when Path.same path Predef.path_float -> true
   | _ -> false
 
-let map_ocaml_type_to_mlir ctx ty =
+let map_ocaml_type_to_mlir ?(ocaml_env = Env.empty) ctx ty =
   match (Types.Transient_expr.repr ty).desc with
   | Types.Tconstr (path, _, _) when Path.same path Predef.path_int ->
     ocaml_int_type ctx
@@ -134,6 +134,15 @@ let map_ocaml_type_to_mlir ctx ty =
     else ocaml_array_type ctx
   | Types.Tconstr (path, _, _) when Path.same path Predef.path_array ->
     ocaml_array_type ctx
+  | Types.Tconstr (path, _, _) -> (
+    match try Some (Env.find_type path ocaml_env) with Not_found -> None with
+    | Some
+        { Types.type_kind = Types.Type_record (_, Types.Record_boxed _, _); _ }
+      ->
+      Ocaml_ops.record_type ctx
+    | _ ->
+      failwith
+        (Format.asprintf "Unimplemented type: %a" Printtyp.Compat.type_expr ty))
   | _ ->
     failwith
       (Format.asprintf "Unimplemented type: %a" Printtyp.Compat.type_expr ty)
@@ -445,7 +454,8 @@ let rec compile_expr env builder module_block block created_externs
         then Some (create_float_array_get builder loc block arr idx)
         else
           let res_type =
-            map_ocaml_type_to_mlir builder.Builders.OpBuilder.ctx expr.exp_type
+            map_ocaml_type_to_mlir ~ocaml_env:expr.exp_env
+              builder.Builders.OpBuilder.ctx expr.exp_type
           in
           Some (create_array_get builder loc block arr idx res_type)
       | _ -> fallback ())
@@ -530,7 +540,9 @@ let rec compile_expr env builder module_block block created_externs
         match resolved with
         | Some (module_name_opt, function_name, mangled_name) ->
           let res_type =
-            map_ocaml_type_to_mlir (OpBuilder.get_context builder) expr.exp_type
+            map_ocaml_type_to_mlir ~ocaml_env:expr.exp_env
+              (OpBuilder.get_context builder)
+              expr.exp_type
           in
           Some
             (create_call builder loc block module_name_opt function_name
@@ -546,7 +558,8 @@ let rec compile_expr env builder module_block block created_externs
     | Some cond_val -> (
       let ctx = OpBuilder.get_context builder in
       let result_type =
-        map_ocaml_type_to_mlir ctx then_expr.Typedtree.exp_type
+        map_ocaml_type_to_mlir ~ocaml_env:then_expr.exp_env ctx
+          then_expr.Typedtree.exp_type
       in
       let then_region = Operation.Region.create () in
       let then_block = Operation.Block.create () in
@@ -584,6 +597,88 @@ let rec compile_expr env builder module_block block created_externs
             (with_block builder block (fun () ->
                  Ocaml_ops.If_then_else_op.create_value builder ~cond:cond_val
                    ~result_type ~then_region ~else_region loc))))
+  | Texp_record { fields; representation; extended_expression; _ } ->
+    (match representation with
+    | Types.Record_boxed _ -> ()
+    | _ ->
+      Ocaml_location.raise_errorf ~loc:expr.exp_loc
+        "unsupported record representation");
+    let ext_val_opt =
+      match extended_expression with
+      | Some (ext_expr, _, _) ->
+        compile_expr env builder module_block block created_externs ext_expr
+      | None -> None
+    in
+    let ctx = OpBuilder.get_context builder in
+    let sorted_fields =
+      Array.to_list fields
+      |> List.sort (fun (l1, _) (l2, _) ->
+          Int.compare l1.Types.lbl_pos l2.Types.lbl_pos)
+    in
+    let compiled_fields =
+      List.filter_map
+        (fun (lbl, def) ->
+          match def with
+          | Typedtree.Overridden (_, field_expr) ->
+            compile_expr env builder module_block block created_externs
+              field_expr
+          | Typedtree.Kept _ -> (
+            match ext_val_opt with
+            | Some ext_val ->
+              let index = Int64.of_int lbl.Types.lbl_pos in
+              let result_type =
+                map_ocaml_type_to_mlir ~ocaml_env:expr.exp_env ctx
+                  lbl.Types.lbl_arg
+              in
+              Some
+                (with_block builder block (fun () ->
+                     Ocaml_ops.Record_get_op.create_value builder ~index
+                       ~record:ext_val ~result_type loc))
+            | None -> None))
+        sorted_fields
+    in
+    Some
+      (with_block builder block (fun () ->
+           Ocaml_ops.Alloc_record_op.create_value builder
+             ~fields:compiled_fields loc))
+  | Texp_field (rec_expr, _sort, _lid, lbl, _boxing, _barrier) -> (
+    match
+      compile_expr env builder module_block block created_externs rec_expr
+    with
+    | None -> None
+    | Some rec_val -> (
+      let index = Int64.of_int lbl.Types.lbl_pos in
+      match lbl.Types.lbl_repres with
+      | Types.Record_boxed _ ->
+        let result_type =
+          map_ocaml_type_to_mlir ~ocaml_env:expr.exp_env
+            (OpBuilder.get_context builder)
+            expr.exp_type
+        in
+        Some
+          (with_block builder block (fun () ->
+               Ocaml_ops.Record_get_op.create_value builder ~index
+                 ~record:rec_val ~result_type loc))
+      | _ ->
+        Ocaml_location.raise_errorf ~loc:expr.exp_loc
+          "unsupported record representation"))
+  | Texp_setfield (rec_expr, _mode, _lid, lbl, val_expr) -> (
+    match
+      ( compile_expr env builder module_block block created_externs rec_expr,
+        compile_expr env builder module_block block created_externs val_expr )
+    with
+    | Some rec_val, Some value -> (
+      let index = Int64.of_int lbl.Types.lbl_pos in
+      match lbl.Types.lbl_repres with
+      | Types.Record_boxed _ ->
+        Some
+          (with_block builder block (fun () ->
+               Ocaml_ops.Record_set_op.create_value builder ~index
+                 ~record:rec_val ~value loc))
+      | _ ->
+        Ocaml_location.raise_errorf ~loc:expr.exp_loc
+          "unsupported record representation")
+    | _ -> None)
   | _ -> Ocaml_location.raise_errorf ~loc:expr.exp_loc "unsupported expression"
 
 (* [let f x y = body], with plain unlabelled parameters. Anything richer
@@ -610,10 +705,12 @@ let compile_function builder module_block created_externs id params
   let param_types =
     List.map
       (fun (_, (pat : Typedtree.pattern)) ->
-        map_ocaml_type_to_mlir ctx pat.pat_type)
+        map_ocaml_type_to_mlir ~ocaml_env:pat.pat_env ctx pat.pat_type)
       params
   in
-  let result_type = map_ocaml_type_to_mlir ctx body.exp_type in
+  let result_type =
+    map_ocaml_type_to_mlir ~ocaml_env:body.exp_env ctx body.exp_type
+  in
   let mangled_name =
     Symbol.for_local_ident id |> Symbol.linkage_name |> Linkage_name.to_string
   in

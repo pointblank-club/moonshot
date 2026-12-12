@@ -10,6 +10,8 @@ let float_type ctx = Omlir.Type.parse ctx "!ocaml.float"
 
 let int_type ctx = Omlir.Type.parse ctx "!ocaml.int"
 
+let record_type ctx = Omlir.Type.parse ctx "!ocaml.record"
+
 let string_type ctx = Omlir.Type.parse ctx "!ocaml.string"
 
 let unit_type ctx = Omlir.Type.parse ctx "!ocaml.unit"
@@ -40,6 +42,20 @@ module Alloc_float_array_op = struct
 
   let create_value builder ~elements loc =
     Omlir.Operation.get_result (create builder ~elements loc) 0
+end
+
+module Alloc_record_op = struct
+  let create builder ~fields loc =
+    let ctx = Omlir.Builders.OpBuilder.get_context builder in
+    let attrs = [] in
+    let operands = List.concat [fields] in
+    let results = List.concat [[record_type ctx]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.alloc_record" loc
+
+  let create_value builder ~fields loc =
+    Omlir.Operation.get_result (create builder ~fields loc) 0
 end
 
 module And_op = struct
@@ -356,6 +372,45 @@ module Or_op = struct
 
   let create_value builder ~lhs ~rhs loc =
     Omlir.Operation.get_result (create builder ~lhs ~rhs loc) 0
+end
+
+module Record_get_op = struct
+  let create builder ~index ~record ~result_type loc =
+    let attrs =
+      List.filter_map Fun.id
+        [ Some
+            (Omlir.Builders.OpBuilder.get_named_attr builder "index"
+               (Omlir.Builders.OpBuilder.get_i64_integer_attr builder index)) ]
+    in
+    let operands = List.concat [[record]] in
+    let results = List.concat [[result_type]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.record_get" loc
+
+  let create_value builder ~index ~record ~result_type loc =
+    Omlir.Operation.get_result
+      (create builder ~index ~record ~result_type loc)
+      0
+end
+
+module Record_set_op = struct
+  let create builder ~index ~record ~value loc =
+    let ctx = Omlir.Builders.OpBuilder.get_context builder in
+    let attrs =
+      List.filter_map Fun.id
+        [ Some
+            (Omlir.Builders.OpBuilder.get_named_attr builder "index"
+               (Omlir.Builders.OpBuilder.get_i64_integer_attr builder index)) ]
+    in
+    let operands = List.concat [[record]; [value]] in
+    let results = List.concat [[unit_type ctx]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.record_set" loc
+
+  let create_value builder ~index ~record ~value loc =
+    Omlir.Operation.get_result (create builder ~index ~record ~value loc) 0
 end
 
 module Return_op = struct

@@ -102,6 +102,9 @@ def FloatArrayType : BoxedType<"FloatArray", "float_array", 254> {
   let summary = "OCaml float array type";
 }
 
+def RecordType : BoxedType<"Record", "record", 0> {
+  let summary = "OCaml boxed record type";
+}
 def IntType : UnboxedType<"Int", "int"> {
   let summary = "OCaml int type";
 }

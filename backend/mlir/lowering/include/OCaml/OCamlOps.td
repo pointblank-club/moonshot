@@ -217,4 +217,27 @@ def IfThenElseOp : OCaml_Op<"if_then_else", [NoTerminator]> {
   let hasVerifier = 1;
 }
 
+def AllocRecordOp : OCaml_Op<"alloc_record"> {
+  let summary = "Allocates an OCaml boxed record block on the heap";
+  let arguments = (ins Variadic<Ocaml_Type>:$fields);
+  let results = (outs RecordType:$result);
+  let assemblyFormat =
+      "`(` $fields `)` attr-dict `:` functional-type($fields, results)";
+}
+
+def RecordGetOp : OCaml_Op<"record_get"> {
+  let summary = "Gets a field from an OCaml boxed record";
+  let arguments = (ins RecordType:$record, I64Attr:$index);
+  let results = (outs Ocaml_Type:$result);
+  let assemblyFormat =
+      "$record `[` $index `]` attr-dict `:` type($record) `->` type($result)";
+}
+
+def RecordSetOp : OCaml_Op<"record_set"> {
+  let summary = "Sets a mutable field in an OCaml boxed record";
+  let arguments = (ins RecordType:$record, I64Attr:$index, Ocaml_Type:$value);
+  let results = (outs UnitType:$result);
+  let assemblyFormat =
+      "$record `[` $index `]` `=` $value attr-dict `:` type($record) `,` type($value) `->` type($result)";
+}
 #endif // OCAML_OPS
