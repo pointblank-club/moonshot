@@ -292,6 +292,27 @@ module Float_array_set_op = struct
     Omlir.Operation.get_result (create builder ~array ~index ~value loc) 0
 end
 
+module For_op = struct
+  let create builder ~direction ~lower ~upper ~body_region loc =
+    let ctx = Omlir.Builders.OpBuilder.get_context builder in
+    let attrs =
+      List.filter_map Fun.id
+        [ Some
+            (Omlir.Builders.OpBuilder.get_named_attr builder "direction"
+               (Omlir.Builders.OpBuilder.get_string_attr builder direction)) ]
+    in
+    let operands = List.concat [[lower]; [upper]] in
+    let results = List.concat [[unit_type ctx]] in
+    let regions = [body_region] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.for" loc
+
+  let create_value builder ~direction ~lower ~upper ~body_region loc =
+    Omlir.Operation.get_result
+      (create builder ~direction ~lower ~upper ~body_region loc)
+      0
+end
+
 module Function_op = struct
   let create builder ~sym_name ~mangled_name ~function_type ~body loc =
     let attrs =

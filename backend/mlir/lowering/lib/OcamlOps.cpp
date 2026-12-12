@@ -180,6 +180,64 @@ struct IfThenElseOpLowering : public OpConversionPattern<ocaml::IfThenElseOp> {
   }
 };
 
+// Lowers `ocaml.for`.
+struct ForOpLowering : public OpConversionPattern<ocaml::ForOp> {
+  ForOpLowering(const TypeConverter &typeConverter, MLIRContext *context,
+                std::shared_ptr<ocaml::LoweringState> = nullptr)
+      : OpConversionPattern<ocaml::ForOp>(typeConverter, context) {}
+
+  LogicalResult
+  matchAndRewrite(ocaml::ForOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    auto i64Type = rewriter.getI64Type();
+
+    Value lower = adaptor.getLower();
+    Value upper = adaptor.getUpper();
+    bool isUpto = op.getDirection() == "upto";
+
+    Block *currentBlock = op->getBlock();
+    Block *exitBlock = rewriter.splitBlock(currentBlock, op->getIterator());
+
+    Block *bodyBlock = rewriter.createBlock(exitBlock->getParent(),
+                                            Region::iterator(exitBlock));
+    bodyBlock->addArgument(i64Type, loc);
+    Block *stepBlock = rewriter.createBlock(exitBlock->getParent(),
+                                            Region::iterator(exitBlock));
+
+    rewriter.setInsertionPointToEnd(currentBlock);
+    auto enterPred =
+        isUpto ? LLVM::ICmpPredicate::sle : LLVM::ICmpPredicate::sge;
+    Value enterCond =
+        LLVM::ICmpOp::create(rewriter, loc, enterPred, lower, upper);
+    LLVM::CondBrOp::create(rewriter, loc, enterCond, bodyBlock,
+                           ValueRange{lower}, exitBlock, ValueRange{});
+
+    Block *bodyRegionBlock = &op.getBodyRegion().front();
+    Value iv = bodyBlock->getArgument(0);
+    rewriter.mergeBlocks(bodyRegionBlock, bodyBlock, ValueRange{iv});
+
+    rewriter.setInsertionPointToEnd(bodyBlock);
+    Value doneCond =
+        LLVM::ICmpOp::create(rewriter, loc, LLVM::ICmpPredicate::eq, iv, upper);
+    LLVM::CondBrOp::create(rewriter, loc, doneCond, exitBlock, ValueRange{},
+                           stepBlock, ValueRange{});
+
+    rewriter.setInsertionPointToEnd(stepBlock);
+    auto two = LLVM::ConstantOp::create(rewriter, loc, i64Type, 2LL);
+    Value nextIv = isUpto ? Value(LLVM::AddOp::create(rewriter, loc, i64Type,
+                                                      iv, two.getResult()))
+                          : Value(LLVM::SubOp::create(rewriter, loc, i64Type,
+                                                      iv, two.getResult()));
+    LLVM::BrOp::create(rewriter, loc, ValueRange{nextIv}, bodyBlock);
+
+    rewriter.setInsertionPointToStart(exitBlock);
+    auto unitVal = LLVM::ConstantOp::create(rewriter, loc, i64Type, 1LL);
+    rewriter.replaceOp(op, unitVal.getResult());
+    return success();
+  }
+};
+
 struct ExternCallOpLowering : public OpConversionPattern<ocaml::ExternCallOp> {
   using OpConversionPattern<ocaml::ExternCallOp>::OpConversionPattern;
 

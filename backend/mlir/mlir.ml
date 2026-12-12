@@ -727,6 +727,37 @@ let rec compile_expr env builder module_block block created_externs
         Ocaml_location.raise_errorf ~loc:expr.exp_loc
           "unsupported record representation")
     | _ -> None)
+  | Texp_for { for_id; for_from; for_to; for_dir; for_body; _ } -> (
+    match
+      ( compile_expr env builder module_block block created_externs for_from,
+        compile_expr env builder module_block block created_externs for_to )
+    with
+    | Some lower_val, Some upper_val -> (
+      let ctx = OpBuilder.get_context builder in
+      let int_type = Ocaml_ops.int_type ctx in
+      let direction =
+        match for_dir with
+        | Asttypes.Upto -> "upto"
+        | Asttypes.Downto -> "downto"
+      in
+      let body_region = Operation.Region.create () in
+      let body_block =
+        Operation.Block.create_with_args ~arg_types:[int_type] ~loc
+      in
+      Operation.Region.append_owned_block body_region body_block;
+      let iv = Operation.Block.get_argument body_block 0 in
+      let loop_env = (Ident.name for_id, iv) :: env in
+      match
+        compile_expr loop_env builder module_block body_block created_externs
+          for_body
+      with
+      | None -> None
+      | Some _ ->
+        Some
+          (with_block builder block (fun () ->
+               Ocaml_ops.For_op.create_value builder ~direction ~lower:lower_val
+                 ~upper:upper_val ~body_region loc)))
+    | _ -> None)
   | _ -> Ocaml_location.raise_errorf ~loc:expr.exp_loc "unsupported expression"
 
 (* [let f x y = body], with plain unlabelled parameters. Anything richer

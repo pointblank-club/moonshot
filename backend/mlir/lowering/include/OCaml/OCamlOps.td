@@ -240,4 +240,21 @@ def RecordSetOp : OCaml_Op<"record_set"> {
   let assemblyFormat =
       "$record `[` $index `]` `=` $value attr-dict `:` type($record) `,` type($value) `->` type($result)";
 }
+
+def ForOp : OCaml_Op<"for", [NoTerminator]> {
+  let summary = "An OCaml for-loop expression";
+  let description = [{
+    Executes `body_region` for each tagged int `i` from `lower` to `upper`
+    inclusive, incrementing (`direction = "upto"`) or decrementing
+    (`direction = "downto"`). The body region takes a single `!ocaml.int`
+    block argument for the loop index. Evaluates to `!ocaml.unit`.
+  }];
+  let arguments = (ins IntType:$lower, IntType:$upper, StrAttr:$direction);
+  let results = (outs UnitType:$result);
+  let regions = (region SizedRegion<1>:$body_region);
+  let assemblyFormat =
+      "$lower `to` $upper `dir` $direction attr-dict `:` "
+      "type($lower) `,` type($upper) `->` type($result) $body_region";
+  let hasVerifier = 1;
+}
 #endif // OCAML_OPS

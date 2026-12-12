@@ -29,3 +29,24 @@ LogicalResult ocaml::IfThenElseOp::verify() {
 
   return success();
 }
+
+LogicalResult ocaml::ForOp::verify() {
+  StringRef dir = getDirection();
+  if (dir != "upto" && dir != "downto")
+    return emitOpError("direction must be \"upto\" or \"downto\"");
+
+  Region &body = getBodyRegion();
+  if (body.empty())
+    return emitOpError("body region cannot be empty");
+
+  Block &block = body.front();
+  if (block.getNumArguments() != 1)
+    return emitOpError(
+        "body region must have exactly one induction variable argument");
+
+  if (!llvm::isa<ocaml::IntType>(block.getArgument(0).getType()))
+    return emitOpError(
+        "body region induction variable argument must have !ocaml.int type");
+
+  return success();
+}
