@@ -480,6 +480,54 @@ let rec compile_expr env builder module_block block created_externs
       match args with
       | [arr] -> Some (create_float_array_length builder loc block arr)
       | _ -> fallback ())
+    | "%makemutable" -> (
+      match args with
+      | [value] ->
+        Some
+          (with_block builder block (fun () ->
+               Ocaml_ops.Alloc_record_op.create_value builder ~fields:[value]
+                 loc))
+      | _ -> fallback ())
+    | "%field0" -> (
+      match args with
+      | [ref_val] ->
+        let result_type =
+          map_ocaml_type_to_mlir ~ocaml_env:expr.exp_env
+            (OpBuilder.get_context builder)
+            expr.exp_type
+        in
+        Some
+          (with_block builder block (fun () ->
+               Ocaml_ops.Record_get_op.create_value builder ~index:0L
+                 ~record:ref_val ~result_type loc))
+      | _ -> fallback ())
+    | "%setfield0" -> (
+      match args with
+      | [ref_val; value] ->
+        Some
+          (with_block builder block (fun () ->
+               Ocaml_ops.Record_set_op.create_value builder ~index:0L
+                 ~record:ref_val ~value loc))
+      | _ -> fallback ())
+    | "%incr" | "%decr" -> (
+      match args with
+      | [ref_val] ->
+        let ctx = OpBuilder.get_context builder in
+        let op_name =
+          if String.equal prim.Primitive.prim_name "%incr" then "+" else "-"
+        in
+        let cur =
+          with_block builder block (fun () ->
+              Ocaml_ops.Record_get_op.create_value builder ~index:0L
+                ~record:ref_val ~result_type:(Ocaml_ops.int_type ctx) loc)
+        in
+        let one = create_int builder loc block 1 in
+        let next = create_binop builder loc block op_name cur one in
+        Some
+          (with_block builder block (fun () ->
+               Ocaml_ops.Record_set_op.create_value builder ~index:0L
+                 ~record:ref_val ~value:next loc))
+      | _ -> fallback ())
     | _ -> fallback ())
   | Texp_let (_, bindings, body) ->
     let new_env =
