@@ -1,4 +1,4 @@
-#include "OCaml/OCamlDialect.h"
+#include "OCamlDialect.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/OpImplementation.h"
 

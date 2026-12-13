@@ -29,8 +29,8 @@ let%expect_test "empty module" =
   verify_llvm t;
   [%expect
     {|
-    ; ModuleID = 'LLVMDialectModule'
-    source_filename = "LLVMDialectModule"
+    ; ModuleID = 'empty.ml'
+    source_filename = "empty.ml"
 
     @camlEmpty__gc_roots = global i64 0
     @camlEmpty__data_begin = global i64 0

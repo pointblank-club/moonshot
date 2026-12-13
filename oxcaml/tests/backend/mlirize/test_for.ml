@@ -50,10 +50,6 @@ let%expect_test "for_upto_ir" =
     @camlFor_upto_ir__code_begin = global i64 0
     @camlFor_upto_ir__code_end = global i64 0
 
-    declare cc129 i64 @caml_c_call(i64, i64, ptr, i64)
-
-    declare i64 @print_int(i64)
-
     define i64 @camlFor_upto_ir__entry() {
       ret i64 1
     }
@@ -79,6 +75,10 @@ let%expect_test "for_upto_ir" =
     13:                                               ; preds = %2, %1
       ret i64 1
     }
+
+    declare i64 @print_int(i64)
+
+    declare cc129 i64 @caml_c_call(i64, i64, ptr, i64)
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}

@@ -2,6 +2,7 @@
 #define OCAML_OPS
 
 include "mlir/IR/OpBase.td"
+include "mlir/IR/EnumAttr.td"
 include "mlir/IR/SymbolInterfaces.td"
 include "mlir/Interfaces/SideEffectInterfaces.td"
 include "mlir/Interfaces/ControlFlowInterfaces.td"
@@ -113,9 +114,22 @@ def CallOp : OCaml_Op<"call"> {
       "(`[` $module_name^ `]`)? $function_name `(` $mangled_name `)` `(` $args `)` attr-dict `:` functional-type($args, results)";
 }
 
+def BinOpKind : I64EnumAttr<"BinOpKind", "OCaml binary operator", [
+  I64EnumAttrCase<"Add", 0, "+">,
+  I64EnumAttrCase<"Sub", 1, "-">,
+  I64EnumAttrCase<"Mul", 2, "*">,
+  I64EnumAttrCase<"Div", 3, "/">,
+  I64EnumAttrCase<"Land", 4, "land">,
+  I64EnumAttrCase<"Lor", 5, "lor">,
+  I64EnumAttrCase<"Lxor", 6, "lxor">,
+  I64EnumAttrCase<"Lsl", 7, "lsl">,
+  I64EnumAttrCase<"Lsr", 8, "lsr">,
+  I64EnumAttrCase<"Asr", 9, "asr">
+]>;
+
 def BinOp : OCaml_Op<"binop"> {
   let summary = "An OCaml binary operation";
-  let arguments = (ins StrAttr:$op_name, Ocaml_Type:$lhs, Ocaml_Type:$rhs);
+  let arguments = (ins BinOpKind:$op_name, Ocaml_Type:$lhs, Ocaml_Type:$rhs);
   let results = (outs Ocaml_Type:$result);
   let assemblyFormat =
       "$op_name $lhs `,` $rhs attr-dict `:` "

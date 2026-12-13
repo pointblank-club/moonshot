@@ -28,7 +28,6 @@ let%expect_test "int_array_constant" =
   [%expect
     {|
     module {
-      llvm.func @caml_alloc(i64, i32) -> !llvm.ptr
       llvm.func @camlInt_array_constant__entry() -> i64 {
         %0 = llvm.mlir.constant(3 : i64) : i64
         %1 = llvm.mlir.constant(5 : i64) : i64
@@ -36,18 +35,16 @@ let%expect_test "int_array_constant" =
         %3 = llvm.mlir.constant(3 : i64) : i64
         %4 = llvm.mlir.constant(0 : i32) : i32
         %5 = llvm.call @caml_alloc(%3, %4) : (i64, i32) -> !llvm.ptr
-        %6 = llvm.mlir.constant(0 : i64) : i64
-        %7 = llvm.getelementptr %5[%6] : (!llvm.ptr, i64) -> !llvm.ptr, i64
-        llvm.store %0, %7 : i64, !llvm.ptr
-        %8 = llvm.mlir.constant(1 : i64) : i64
-        %9 = llvm.getelementptr %5[%8] : (!llvm.ptr, i64) -> !llvm.ptr, i64
-        llvm.store %1, %9 : i64, !llvm.ptr
-        %10 = llvm.mlir.constant(2 : i64) : i64
-        %11 = llvm.getelementptr %5[%10] : (!llvm.ptr, i64) -> !llvm.ptr, i64
-        llvm.store %2, %11 : i64, !llvm.ptr
-        %12 = llvm.mlir.constant(1 : i64) : i64
-        llvm.return %12 : i64
+        %6 = llvm.getelementptr %5[0] : (!llvm.ptr) -> !llvm.ptr, i64
+        llvm.store %0, %6 : i64, !llvm.ptr
+        %7 = llvm.getelementptr %5[1] : (!llvm.ptr) -> !llvm.ptr, i64
+        llvm.store %1, %7 : i64, !llvm.ptr
+        %8 = llvm.getelementptr %5[2] : (!llvm.ptr) -> !llvm.ptr, i64
+        llvm.store %2, %8 : i64, !llvm.ptr
+        %9 = llvm.mlir.constant(1 : i64) : i64
+        llvm.return %9 : i64
       }
+      llvm.func @caml_alloc(i64, i32) -> !llvm.ptr
       llvm.mlir.global external @camlInt_array_constant__gc_roots(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlInt_array_constant__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlInt_array_constant__data_end(0 : i64) {addr_space = 0 : i32} : i64
@@ -67,18 +64,18 @@ let%expect_test "int_array_constant" =
     @camlInt_array_constant__code_begin = global i64 0
     @camlInt_array_constant__code_end = global i64 0
 
-    declare ptr @caml_alloc(i64, i32)
-
     define i64 @camlInt_array_constant__entry() {
       %1 = call ptr @caml_alloc(i64 3, i32 0)
-      %2 = getelementptr i64, ptr %1, i64 0
+      %2 = getelementptr i64, ptr %1, i32 0
       store i64 3, ptr %2, align 4
-      %3 = getelementptr i64, ptr %1, i64 1
+      %3 = getelementptr i64, ptr %1, i32 1
       store i64 5, ptr %3, align 4
-      %4 = getelementptr i64, ptr %1, i64 2
+      %4 = getelementptr i64, ptr %1, i32 2
       store i64 7, ptr %4, align 4
       ret i64 1
     }
+
+    declare ptr @caml_alloc(i64, i32)
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}
@@ -108,7 +105,6 @@ let%expect_test "empty_array_constant" =
   [%expect
     {|
     module {
-      llvm.func @caml_alloc(i64, i32) -> !llvm.ptr
       llvm.func @camlEmpty_array_constant__entry() -> i64 {
         %0 = llvm.mlir.constant(0 : i64) : i64
         %1 = llvm.mlir.constant(0 : i32) : i32
@@ -116,6 +112,7 @@ let%expect_test "empty_array_constant" =
         %3 = llvm.mlir.constant(1 : i64) : i64
         llvm.return %3 : i64
       }
+      llvm.func @caml_alloc(i64, i32) -> !llvm.ptr
       llvm.mlir.global external @camlEmpty_array_constant__gc_roots(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlEmpty_array_constant__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlEmpty_array_constant__data_end(0 : i64) {addr_space = 0 : i32} : i64
@@ -135,12 +132,12 @@ let%expect_test "empty_array_constant" =
     @camlEmpty_array_constant__code_begin = global i64 0
     @camlEmpty_array_constant__code_end = global i64 0
 
-    declare ptr @caml_alloc(i64, i32)
-
     define i64 @camlEmpty_array_constant__entry() {
       %1 = call ptr @caml_alloc(i64 0, i32 0)
       ret i64 1
     }
+
+    declare ptr @caml_alloc(i64, i32)
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}
@@ -202,7 +199,6 @@ let%expect_test "array_get_set_length" =
   [%expect
     {|
     module {
-      llvm.func @caml_alloc(i64, i32) -> !llvm.ptr
       llvm.func @camlArray_get_set_length__entry() -> i64 {
         %0 = llvm.mlir.constant(1 : i64) : i64
         llvm.return %0 : i64
@@ -213,35 +209,33 @@ let%expect_test "array_get_set_length" =
         %2 = llvm.mlir.constant(2 : i64) : i64
         %3 = llvm.mlir.constant(0 : i32) : i32
         %4 = llvm.call @caml_alloc(%2, %3) : (i64, i32) -> !llvm.ptr
-        %5 = llvm.mlir.constant(0 : i64) : i64
-        %6 = llvm.getelementptr %4[%5] : (!llvm.ptr, i64) -> !llvm.ptr, i64
-        llvm.store %0, %6 : i64, !llvm.ptr
-        %7 = llvm.mlir.constant(1 : i64) : i64
-        %8 = llvm.getelementptr %4[%7] : (!llvm.ptr, i64) -> !llvm.ptr, i64
-        llvm.store %1, %8 : i64, !llvm.ptr
-        %9 = llvm.mlir.constant(-1 : i64) : i64
-        %10 = llvm.getelementptr %4[%9] : (!llvm.ptr, i64) -> !llvm.ptr, i64
-        %11 = llvm.load %10 : !llvm.ptr -> i64
-        %12 = llvm.mlir.constant(9 : i64) : i64
-        %13 = llvm.lshr %11, %12 : i64
+        %5 = llvm.getelementptr %4[0] : (!llvm.ptr) -> !llvm.ptr, i64
+        llvm.store %0, %5 : i64, !llvm.ptr
+        %6 = llvm.getelementptr %4[1] : (!llvm.ptr) -> !llvm.ptr, i64
+        llvm.store %1, %6 : i64, !llvm.ptr
+        %7 = llvm.getelementptr %4[-1] : (!llvm.ptr) -> !llvm.ptr, i64
+        %8 = llvm.load %7 : !llvm.ptr -> i64
+        %9 = llvm.mlir.constant(9 : i64) : i64
+        %10 = llvm.lshr %8, %9 : i64
+        %11 = llvm.mlir.constant(1 : i64) : i64
+        %12 = llvm.or %10, %11 : i64
+        %13 = llvm.mlir.constant(1 : i64) : i64
         %14 = llvm.mlir.constant(1 : i64) : i64
-        %15 = llvm.or %13, %14 : i64
-        %16 = llvm.mlir.constant(1 : i64) : i64
-        %17 = llvm.mlir.constant(1 : i64) : i64
-        %18 = llvm.lshr %16, %17 : i64
-        %19 = llvm.getelementptr %4[%18] : (!llvm.ptr, i64) -> !llvm.ptr, i64
-        %20 = llvm.load %19 : !llvm.ptr -> i64
-        %21 = llvm.mlir.constant(3 : i64) : i64
-        %22 = llvm.add %20, %15 : i64
-        %23 = llvm.mlir.constant(1 : i64) : i64
-        %24 = llvm.sub %22, %23 : i64
+        %15 = llvm.lshr %13, %14 : i64
+        %16 = llvm.getelementptr %4[%15] : (!llvm.ptr, i64) -> !llvm.ptr, i64
+        %17 = llvm.load %16 : !llvm.ptr -> i64
+        %18 = llvm.mlir.constant(3 : i64) : i64
+        %19 = llvm.add %17, %12 : i64
+        %20 = llvm.mlir.constant(1 : i64) : i64
+        %21 = llvm.sub %19, %20 : i64
+        %22 = llvm.mlir.constant(1 : i64) : i64
+        %23 = llvm.lshr %18, %22 : i64
+        %24 = llvm.getelementptr %4[%23] : (!llvm.ptr, i64) -> !llvm.ptr, i64
+        llvm.store %21, %24 : i64, !llvm.ptr
         %25 = llvm.mlir.constant(1 : i64) : i64
-        %26 = llvm.lshr %21, %25 : i64
-        %27 = llvm.getelementptr %4[%26] : (!llvm.ptr, i64) -> !llvm.ptr, i64
-        llvm.store %24, %27 : i64, !llvm.ptr
-        %28 = llvm.mlir.constant(1 : i64) : i64
-        llvm.return %28 : i64
+        llvm.return %25 : i64
       }
+      llvm.func @caml_alloc(i64, i32) -> !llvm.ptr
       llvm.mlir.global external @camlArray_get_set_length__gc_roots(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlArray_get_set_length__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlArray_get_set_length__data_end(0 : i64) {addr_space = 0 : i32} : i64
@@ -261,19 +255,17 @@ let%expect_test "array_get_set_length" =
     @camlArray_get_set_length__code_begin = global i64 0
     @camlArray_get_set_length__code_end = global i64 0
 
-    declare ptr @caml_alloc(i64, i32)
-
     define i64 @camlArray_get_set_length__entry() {
       ret i64 1
     }
 
     define i64 @camlArray_get_set_length__test_8(i64 %0) {
       %2 = call ptr @caml_alloc(i64 2, i32 0)
-      %3 = getelementptr i64, ptr %2, i64 0
+      %3 = getelementptr i64, ptr %2, i32 0
       store i64 21, ptr %3, align 4
-      %4 = getelementptr i64, ptr %2, i64 1
+      %4 = getelementptr i64, ptr %2, i32 1
       store i64 41, ptr %4, align 4
-      %5 = getelementptr i64, ptr %2, i64 -1
+      %5 = getelementptr i64, ptr %2, i32 -1
       %6 = load i64, ptr %5, align 4
       %7 = lshr i64 %6, 9
       %8 = or i64 %7, 1
@@ -285,6 +277,8 @@ let%expect_test "array_get_set_length" =
       store i64 %12, ptr %13, align 4
       ret i64 1
     }
+
+    declare ptr @caml_alloc(i64, i32)
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}
@@ -350,10 +344,6 @@ let%expect_test "float_array_constant" =
   [%expect
     {|
     module {
-      llvm.func @caml_alloc(i64, i32) -> !llvm.ptr
-      llvm.mlir.global external constant @camlFloat_array_constant.1("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\F8?") {addr_space = 0 : i32}
-      llvm.mlir.global external constant @camlFloat_array_constant.2("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\04@") {addr_space = 0 : i32}
-      llvm.mlir.global external constant @camlFloat_array_constant.3("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\0C@") {addr_space = 0 : i32}
       llvm.func @camlFloat_array_constant__entry() -> i64 {
         %0 = llvm.mlir.addressof @camlFloat_array_constant.1 : !llvm.ptr
         %1 = llvm.getelementptr %0[8] : (!llvm.ptr) -> !llvm.ptr, i8
@@ -365,20 +355,21 @@ let%expect_test "float_array_constant" =
         %7 = llvm.mlir.constant(254 : i32) : i32
         %8 = llvm.call @caml_alloc(%6, %7) : (i64, i32) -> !llvm.ptr
         %9 = llvm.load %1 : !llvm.ptr -> f64
-        %10 = llvm.mlir.constant(0 : i64) : i64
-        %11 = llvm.getelementptr %8[%10] : (!llvm.ptr, i64) -> !llvm.ptr, f64
-        llvm.store %9, %11 : f64, !llvm.ptr
-        %12 = llvm.load %3 : !llvm.ptr -> f64
-        %13 = llvm.mlir.constant(1 : i64) : i64
-        %14 = llvm.getelementptr %8[%13] : (!llvm.ptr, i64) -> !llvm.ptr, f64
-        llvm.store %12, %14 : f64, !llvm.ptr
-        %15 = llvm.load %5 : !llvm.ptr -> f64
-        %16 = llvm.mlir.constant(2 : i64) : i64
-        %17 = llvm.getelementptr %8[%16] : (!llvm.ptr, i64) -> !llvm.ptr, f64
-        llvm.store %15, %17 : f64, !llvm.ptr
-        %18 = llvm.mlir.constant(1 : i64) : i64
-        llvm.return %18 : i64
+        %10 = llvm.getelementptr %8[0] : (!llvm.ptr) -> !llvm.ptr, f64
+        llvm.store %9, %10 : f64, !llvm.ptr
+        %11 = llvm.load %3 : !llvm.ptr -> f64
+        %12 = llvm.getelementptr %8[1] : (!llvm.ptr) -> !llvm.ptr, f64
+        llvm.store %11, %12 : f64, !llvm.ptr
+        %13 = llvm.load %5 : !llvm.ptr -> f64
+        %14 = llvm.getelementptr %8[2] : (!llvm.ptr) -> !llvm.ptr, f64
+        llvm.store %13, %14 : f64, !llvm.ptr
+        %15 = llvm.mlir.constant(1 : i64) : i64
+        llvm.return %15 : i64
       }
+      llvm.mlir.global external constant @camlFloat_array_constant.1("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\F8?") {addr_space = 0 : i32}
+      llvm.mlir.global external constant @camlFloat_array_constant.2("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\04@") {addr_space = 0 : i32}
+      llvm.mlir.global external constant @camlFloat_array_constant.3("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\0C@") {addr_space = 0 : i32}
+      llvm.func @caml_alloc(i64, i32) -> !llvm.ptr
       llvm.mlir.global external @camlFloat_array_constant__gc_roots(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlFloat_array_constant__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlFloat_array_constant__data_end(0 : i64) {addr_space = 0 : i32} : i64
@@ -401,21 +392,21 @@ let%expect_test "float_array_constant" =
     @camlFloat_array_constant__code_begin = global i64 0
     @camlFloat_array_constant__code_end = global i64 0
 
-    declare ptr @caml_alloc(i64, i32)
-
     define i64 @camlFloat_array_constant__entry() {
       %1 = call ptr @caml_alloc(i64 3, i32 254)
       %2 = load double, ptr getelementptr inbounds nuw (i8, ptr @camlFloat_array_constant.1, i64 8), align 8
-      %3 = getelementptr double, ptr %1, i64 0
+      %3 = getelementptr double, ptr %1, i32 0
       store double %2, ptr %3, align 8
       %4 = load double, ptr getelementptr inbounds nuw (i8, ptr @camlFloat_array_constant.2, i64 8), align 8
-      %5 = getelementptr double, ptr %1, i64 1
+      %5 = getelementptr double, ptr %1, i32 1
       store double %4, ptr %5, align 8
       %6 = load double, ptr getelementptr inbounds nuw (i8, ptr @camlFloat_array_constant.3, i64 8), align 8
-      %7 = getelementptr double, ptr %1, i64 2
+      %7 = getelementptr double, ptr %1, i32 2
       store double %6, ptr %7, align 8
       ret i64 1
     }
+
+    declare ptr @caml_alloc(i64, i32)
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}
@@ -484,10 +475,6 @@ let%expect_test "float_array_get_set_length" =
   [%expect
     {|
     module {
-      llvm.func @caml_copy_double(f64) -> i64
-      llvm.func @caml_alloc(i64, i32) -> !llvm.ptr
-      llvm.mlir.global external constant @camlFloat_array_get_set_length.1("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\F8?") {addr_space = 0 : i32}
-      llvm.mlir.global external constant @camlFloat_array_get_set_length.2("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\04@") {addr_space = 0 : i32}
       llvm.func @camlFloat_array_get_set_length__entry() -> i64 {
         %0 = llvm.mlir.constant(1 : i64) : i64
         llvm.return %0 : i64
@@ -501,48 +488,49 @@ let%expect_test "float_array_get_set_length" =
         %5 = llvm.mlir.constant(254 : i32) : i32
         %6 = llvm.call @caml_alloc(%4, %5) : (i64, i32) -> !llvm.ptr
         %7 = llvm.load %1 : !llvm.ptr -> f64
-        %8 = llvm.mlir.constant(0 : i64) : i64
-        %9 = llvm.getelementptr %6[%8] : (!llvm.ptr, i64) -> !llvm.ptr, f64
-        llvm.store %7, %9 : f64, !llvm.ptr
-        %10 = llvm.load %3 : !llvm.ptr -> f64
-        %11 = llvm.mlir.constant(1 : i64) : i64
-        %12 = llvm.getelementptr %6[%11] : (!llvm.ptr, i64) -> !llvm.ptr, f64
-        llvm.store %10, %12 : f64, !llvm.ptr
-        %13 = llvm.mlir.constant(-1 : i64) : i64
-        %14 = llvm.getelementptr %6[%13] : (!llvm.ptr, i64) -> !llvm.ptr, i64
-        %15 = llvm.load %14 : !llvm.ptr -> i64
-        %16 = llvm.mlir.constant(9 : i64) : i64
-        %17 = llvm.lshr %15, %16 : i64
+        %8 = llvm.getelementptr %6[0] : (!llvm.ptr) -> !llvm.ptr, f64
+        llvm.store %7, %8 : f64, !llvm.ptr
+        %9 = llvm.load %3 : !llvm.ptr -> f64
+        %10 = llvm.getelementptr %6[1] : (!llvm.ptr) -> !llvm.ptr, f64
+        llvm.store %9, %10 : f64, !llvm.ptr
+        %11 = llvm.getelementptr %6[-1] : (!llvm.ptr) -> !llvm.ptr, i64
+        %12 = llvm.load %11 : !llvm.ptr -> i64
+        %13 = llvm.mlir.constant(9 : i64) : i64
+        %14 = llvm.lshr %12, %13 : i64
+        %15 = llvm.mlir.constant(1 : i64) : i64
+        %16 = llvm.or %14, %15 : i64
+        %17 = llvm.mlir.constant(1 : i64) : i64
         %18 = llvm.mlir.constant(1 : i64) : i64
-        %19 = llvm.or %17, %18 : i64
-        %20 = llvm.mlir.constant(1 : i64) : i64
-        %21 = llvm.mlir.constant(1 : i64) : i64
-        %22 = llvm.lshr %20, %21 : i64
-        %23 = llvm.getelementptr %6[%22] : (!llvm.ptr, i64) -> !llvm.ptr, f64
-        %24 = llvm.load %23 : !llvm.ptr -> f64
-        %25 = llvm.call @caml_copy_double(%24) : (f64) -> i64
-        %26 = llvm.inttoptr %25 : i64 to !llvm.ptr
-        %27 = llvm.mlir.constant(3 : i64) : i64
-        %28 = llvm.mlir.constant(1 : i64) : i64
-        %29 = llvm.lshr %27, %28 : i64
-        %30 = llvm.getelementptr %6[%29] : (!llvm.ptr, i64) -> !llvm.ptr, f64
-        %31 = llvm.load %30 : !llvm.ptr -> f64
-        %32 = llvm.call @caml_copy_double(%31) : (f64) -> i64
-        %33 = llvm.inttoptr %32 : i64 to !llvm.ptr
-        %34 = llvm.mlir.constant(3 : i64) : i64
-        %35 = llvm.load %26 : !llvm.ptr -> f64
-        %36 = llvm.load %33 : !llvm.ptr -> f64
-        %37 = llvm.fadd %35, %36 : f64
-        %38 = llvm.call @caml_copy_double(%37) : (f64) -> i64
-        %39 = llvm.inttoptr %38 : i64 to !llvm.ptr
-        %40 = llvm.mlir.constant(1 : i64) : i64
-        %41 = llvm.lshr %34, %40 : i64
-        %42 = llvm.getelementptr %6[%41] : (!llvm.ptr, i64) -> !llvm.ptr, f64
-        %43 = llvm.load %39 : !llvm.ptr -> f64
-        llvm.store %43, %42 : f64, !llvm.ptr
-        %44 = llvm.mlir.constant(1 : i64) : i64
-        llvm.return %19 : i64
+        %19 = llvm.lshr %17, %18 : i64
+        %20 = llvm.getelementptr %6[%19] : (!llvm.ptr, i64) -> !llvm.ptr, f64
+        %21 = llvm.load %20 : !llvm.ptr -> f64
+        %22 = llvm.call @caml_copy_double(%21) : (f64) -> i64
+        %23 = llvm.inttoptr %22 : i64 to !llvm.ptr
+        %24 = llvm.mlir.constant(3 : i64) : i64
+        %25 = llvm.mlir.constant(1 : i64) : i64
+        %26 = llvm.lshr %24, %25 : i64
+        %27 = llvm.getelementptr %6[%26] : (!llvm.ptr, i64) -> !llvm.ptr, f64
+        %28 = llvm.load %27 : !llvm.ptr -> f64
+        %29 = llvm.call @caml_copy_double(%28) : (f64) -> i64
+        %30 = llvm.inttoptr %29 : i64 to !llvm.ptr
+        %31 = llvm.mlir.constant(3 : i64) : i64
+        %32 = llvm.load %23 : !llvm.ptr -> f64
+        %33 = llvm.load %30 : !llvm.ptr -> f64
+        %34 = llvm.fadd %32, %33 : f64
+        %35 = llvm.call @caml_copy_double(%34) : (f64) -> i64
+        %36 = llvm.inttoptr %35 : i64 to !llvm.ptr
+        %37 = llvm.mlir.constant(1 : i64) : i64
+        %38 = llvm.lshr %31, %37 : i64
+        %39 = llvm.getelementptr %6[%38] : (!llvm.ptr, i64) -> !llvm.ptr, f64
+        %40 = llvm.load %36 : !llvm.ptr -> f64
+        llvm.store %40, %39 : f64, !llvm.ptr
+        %41 = llvm.mlir.constant(1 : i64) : i64
+        llvm.return %16 : i64
       }
+      llvm.mlir.global external constant @camlFloat_array_get_set_length.1("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\F8?") {addr_space = 0 : i32}
+      llvm.mlir.global external constant @camlFloat_array_get_set_length.2("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\04@") {addr_space = 0 : i32}
+      llvm.func @caml_alloc(i64, i32) -> !llvm.ptr
+      llvm.func @caml_copy_double(f64) -> i64
       llvm.mlir.global external @camlFloat_array_get_set_length__gc_roots(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlFloat_array_get_set_length__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlFloat_array_get_set_length__data_end(0 : i64) {addr_space = 0 : i32} : i64
@@ -564,10 +552,6 @@ let%expect_test "float_array_get_set_length" =
     @camlFloat_array_get_set_length__code_begin = global i64 0
     @camlFloat_array_get_set_length__code_end = global i64 0
 
-    declare i64 @caml_copy_double(double)
-
-    declare ptr @caml_alloc(i64, i32)
-
     define i64 @camlFloat_array_get_set_length__entry() {
       ret i64 1
     }
@@ -575,12 +559,12 @@ let%expect_test "float_array_get_set_length" =
     define i64 @camlFloat_array_get_set_length__test_9(i64 %0) {
       %2 = call ptr @caml_alloc(i64 2, i32 254)
       %3 = load double, ptr getelementptr inbounds nuw (i8, ptr @camlFloat_array_get_set_length.1, i64 8), align 8
-      %4 = getelementptr double, ptr %2, i64 0
+      %4 = getelementptr double, ptr %2, i32 0
       store double %3, ptr %4, align 8
       %5 = load double, ptr getelementptr inbounds nuw (i8, ptr @camlFloat_array_get_set_length.2, i64 8), align 8
-      %6 = getelementptr double, ptr %2, i64 1
+      %6 = getelementptr double, ptr %2, i32 1
       store double %5, ptr %6, align 8
-      %7 = getelementptr i64, ptr %2, i64 -1
+      %7 = getelementptr i64, ptr %2, i32 -1
       %8 = load i64, ptr %7, align 4
       %9 = lshr i64 %8, 9
       %10 = or i64 %9, 1
@@ -602,6 +586,10 @@ let%expect_test "float_array_get_set_length" =
       store double %25, ptr %24, align 8
       ret i64 %10
     }
+
+    declare ptr @caml_alloc(i64, i32)
+
+    declare i64 @caml_copy_double(double)
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}

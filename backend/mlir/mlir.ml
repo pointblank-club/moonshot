@@ -417,20 +417,20 @@ let rec compile_expr env builder module_block block created_externs
       | _ -> fallback ()
     in
     match prim.Primitive.prim_name with
-    | "%addint" -> binop "+"
-    | "%subint" -> binop "-"
-    | "%mulint" -> binop "*"
-    | "%divint" -> binop "/"
-    | "%andint" -> binop "land"
-    | "%orint" -> binop "lor"
-    | "%xorint" -> binop "lxor"
-    | "%lslint" -> binop "lsl"
-    | "%lsrint" -> binop "lsr"
-    | "%asrint" -> binop "asr"
-    | "%addfloat" -> float_binop "+"
-    | "%subfloat" -> float_binop "-"
-    | "%mulfloat" -> float_binop "*"
-    | "%divfloat" -> float_binop "/"
+    | "%addint" -> binop Ocaml_ops.Bin_op_kind.Add
+    | "%subint" -> binop Ocaml_ops.Bin_op_kind.Sub
+    | "%mulint" -> binop Ocaml_ops.Bin_op_kind.Mul
+    | "%divint" -> binop Ocaml_ops.Bin_op_kind.Div
+    | "%andint" -> binop Ocaml_ops.Bin_op_kind.Land
+    | "%orint" -> binop Ocaml_ops.Bin_op_kind.Lor
+    | "%xorint" -> binop Ocaml_ops.Bin_op_kind.Lxor
+    | "%lslint" -> binop Ocaml_ops.Bin_op_kind.Lsl
+    | "%lsrint" -> binop Ocaml_ops.Bin_op_kind.Lsr
+    | "%asrint" -> binop Ocaml_ops.Bin_op_kind.Asr
+    | "%addfloat" -> float_binop Ocaml_ops.Bin_op_kind.Add
+    | "%subfloat" -> float_binop Ocaml_ops.Bin_op_kind.Sub
+    | "%mulfloat" -> float_binop Ocaml_ops.Bin_op_kind.Mul
+    | "%divfloat" -> float_binop Ocaml_ops.Bin_op_kind.Div
     | "%lessthan" -> cmp ~runtime_sym:"caml_lessthan" "lt"
     | "%greaterthan" -> cmp ~runtime_sym:"caml_greaterthan" "gt"
     | "%lessequal" -> cmp ~runtime_sym:"caml_lessequal" "le"
@@ -514,7 +514,9 @@ let rec compile_expr env builder module_block block created_externs
       | [ref_val] ->
         let ctx = OpBuilder.get_context builder in
         let op_name =
-          if String.equal prim.Primitive.prim_name "%incr" then "+" else "-"
+          if String.equal prim.Primitive.prim_name "%incr"
+          then Ocaml_ops.Bin_op_kind.Add
+          else Ocaml_ops.Bin_op_kind.Sub
         in
         let cur =
           with_block builder block (fun () ->
@@ -876,8 +878,33 @@ let compile_from_typed ~module_name ~output_prefix ~ppf_dump _impl =
          Ocaml_ops.Entry_op.create builder ~body:entry_region loc)
       : Operation.t);
   compile_structure builder block entry_block created_externs _impl;
-  (* Pass the raw pointers to the C++ FFI *)
-  let raw_op = Bindings.Ir.mlir_operation_ptr ocaml_mod.raw in
-  Caml_bindings.lowering_init ~ctx_ptr:raw_ctx ~op_ptr:raw_op
-    ~output_file:(output_prefix ^ ".o");
+  let oc = open_out (output_prefix ^ ".mlir") in
+  output_string oc (Operation.to_string ~debug_info:true ocaml_mod);
+  close_out oc;
+  let std_mod = Lower_to_llvm.lower_module ~module_name ocaml_mod in
+  let std_op = BuiltinOps.ModuleOp.get_operation std_mod in
+  let std_oc = open_out (output_prefix ^ "_std.mlir") in
+  output_string std_oc (Operation.to_string std_op);
+  close_out std_oc;
+  let open Target.Llvmir in
+  Llvm.initialize_native_target ();
+  let llvm_ctx = Llvm.Context.create () in
+  let llvm_mod = Llvm.Module.create_from_mlir_module std_mod llvm_ctx in
+  Llvm.Module.set_function_and_calls_cc llvm_mod ~name:"caml_c_call" ~cc:129;
+  let ident = "OCaml MLIR dialect unknown" in
+  Llvm.Module.add_ident_metadata llvm_mod llvm_ctx ident;
+  let source_filename = Filename.basename output_prefix ^ ".ml" in
+  Llvm.Module.set_identifier_and_source_file_name llvm_mod
+    ~ident:source_filename ~source_filename;
+  let triple = Llvm.get_default_target_triple () in
+  Llvm.Module.set_target llvm_mod triple;
+  let target = Llvm.get_target_from_triple triple in
+  let tm =
+    Llvm.create_target_machine target triple "generic" ""
+      LLVMCodeGenLevelDefault LLVMRelocDefault LLVMCodeModelDefault
+  in
+  Llvm.Module.set_data_layout_from_target_machine llvm_mod tm;
+  Llvm.Module.print_to_file llvm_mod (output_prefix ^ ".ll");
+  Llvm.target_machine_emit_to_file tm llvm_mod.raw (output_prefix ^ ".o")
+    LLVMObjectFile;
   Format.fprintf ppf_dump "Generated object file: %s.o\n%!" output_prefix

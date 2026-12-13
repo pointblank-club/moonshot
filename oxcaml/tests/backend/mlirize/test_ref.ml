@@ -53,24 +53,24 @@ let%expect_test "ref_basic_ir" =
     @camlRef_basic_ir__code_begin = global i64 0
     @camlRef_basic_ir__code_end = global i64 0
 
-    declare ptr @caml_alloc(i64, i32)
-
     define i64 @camlRef_basic_ir__entry() {
       ret i64 1
     }
 
     define i64 @camlRef_basic_ir__test_10(i64 %0) {
       %2 = call ptr @caml_alloc(i64 1, i32 0)
-      %3 = getelementptr i64, ptr %2, i64 0
+      %3 = getelementptr i64, ptr %2, i32 0
       store i64 21, ptr %3, align 4
-      %4 = getelementptr i64, ptr %2, i64 0
+      %4 = getelementptr i64, ptr %2, i32 0
       %5 = load i64, ptr %4, align 4
-      %6 = getelementptr i64, ptr %2, i64 0
+      %6 = getelementptr i64, ptr %2, i32 0
       store i64 %5, ptr %6, align 4
-      %7 = getelementptr i64, ptr %2, i64 0
+      %7 = getelementptr i64, ptr %2, i32 0
       %8 = load i64, ptr %7, align 4
       ret i64 %8
     }
+
+    declare ptr @caml_alloc(i64, i32)
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}

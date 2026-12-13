@@ -335,9 +335,6 @@ let%expect_test "if-then-else nested complex" =
   [%expect
     {|
     module {
-      llvm.func @caml_c_call(i64, i64, !llvm.ptr, i64) -> i64
-      llvm.mlir.global external thread_local @caml_state() {addr_space = 0 : i32} : !llvm.ptr
-      llvm.func @print_int(i64) -> i64
       llvm.func @camlIf_then_else_complex__entry() -> i64 {
         %0 = llvm.mlir.constant(3 : i64) : i64
         %1 = llvm.mlir.constant(5 : i64) : i64
@@ -428,6 +425,9 @@ let%expect_test "if-then-else nested complex" =
         %61 = llvm.mlir.constant(1 : i64) : i64
         llvm.return %61 : i64
       }
+      llvm.func @print_int(i64) -> i64
+      llvm.mlir.global external thread_local @caml_state() {addr_space = 0 : i32} : !llvm.ptr
+      llvm.func @caml_c_call(i64, i64, !llvm.ptr, i64) -> i64
       llvm.mlir.global external @camlIf_then_else_complex__gc_roots(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlIf_then_else_complex__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlIf_then_else_complex__data_end(0 : i64) {addr_space = 0 : i32} : i64
@@ -447,10 +447,6 @@ let%expect_test "if-then-else nested complex" =
     @camlIf_then_else_complex__data_end = global i64 0
     @camlIf_then_else_complex__code_begin = global i64 0
     @camlIf_then_else_complex__code_end = global i64 0
-
-    declare cc129 i64 @caml_c_call(i64, i64, ptr, i64)
-
-    declare i64 @print_int(i64)
 
     define i64 @camlIf_then_else_complex__entry() {
       br i1 true, label %1, label %14
@@ -512,6 +508,10 @@ let%expect_test "if-then-else nested complex" =
       ret i64 1
     }
 
+    declare i64 @print_int(i64)
+
+    declare cc129 i64 @caml_c_call(i64, i64, ptr, i64)
+
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}
 
@@ -558,10 +558,6 @@ let%expect_test "if-then-else float" =
   [%expect
     {|
     module {
-      llvm.mlir.global external constant @camlIf_then_else_float.1("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\08@") {addr_space = 0 : i32}
-      llvm.mlir.global external constant @camlIf_then_else_float.2("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\14@") {addr_space = 0 : i32}
-      llvm.mlir.global external constant @camlIf_then_else_float.3("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00$@") {addr_space = 0 : i32}
-      llvm.mlir.global external constant @camlIf_then_else_float.4("\FD\07\00\00\00\00\00\00\00\00\00\00\00\004@") {addr_space = 0 : i32}
       llvm.func @camlIf_then_else_float__entry() -> i64 {
         %0 = llvm.mlir.addressof @camlIf_then_else_float.1 : !llvm.ptr
         %1 = llvm.getelementptr %0[8] : (!llvm.ptr) -> !llvm.ptr, i8
@@ -588,6 +584,10 @@ let%expect_test "if-then-else float" =
         %17 = llvm.mlir.constant(1 : i64) : i64
         llvm.return %17 : i64
       }
+      llvm.mlir.global external constant @camlIf_then_else_float.1("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\08@") {addr_space = 0 : i32}
+      llvm.mlir.global external constant @camlIf_then_else_float.2("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\14@") {addr_space = 0 : i32}
+      llvm.mlir.global external constant @camlIf_then_else_float.3("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00$@") {addr_space = 0 : i32}
+      llvm.mlir.global external constant @camlIf_then_else_float.4("\FD\07\00\00\00\00\00\00\00\00\00\00\00\004@") {addr_space = 0 : i32}
       llvm.mlir.global external @camlIf_then_else_float__gc_roots(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlIf_then_else_float__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlIf_then_else_float__data_end(0 : i64) {addr_space = 0 : i32} : i64

@@ -25,7 +25,6 @@ let%expect_test "constants" =
   [%expect
     {|
     module {
-      llvm.mlir.global external constant @camlConstants.1("\FC\07\00\00\00\00\00\00hello\00\00\02") {addr_space = 0 : i32}
       llvm.func @camlConstants__entry() -> i64 {
         %0 = llvm.mlir.constant(85 : i64) : i64
         %1 = llvm.mlir.addressof @camlConstants.1 : !llvm.ptr
@@ -33,6 +32,7 @@ let%expect_test "constants" =
         %3 = llvm.mlir.constant(1 : i64) : i64
         llvm.return %3 : i64
       }
+      llvm.mlir.global external constant @camlConstants.1("\FC\07\00\00\00\00\00\00hello\00\00\02") {addr_space = 0 : i32}
       llvm.mlir.global external @camlConstants__gc_roots(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlConstants__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlConstants__data_end(0 : i64) {addr_space = 0 : i32} : i64

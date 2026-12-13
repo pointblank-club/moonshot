@@ -61,7 +61,6 @@
 
 (copy_files# backend/*.ml{,i})
 (copy_files# backend/mlir/*.ml{,i})
-(copy_files# backend/mlir/lowering/*.ml{,i})
 
 (copy_files# "backend/%{env:ARCH=amd64}/*.ml{,i}")
 
@@ -788,7 +787,18 @@
   unix
   omlir
   caml_bindings)
- (modules ocaml_ops mlirize mlir oxcaml_main))
+ (modules
+  ocaml_ops
+  helpers
+  lower_constants
+  lower_arith
+  lower_blocks
+  lower_calls
+  lower_control_flow
+  lower_to_llvm
+  mlirize
+  mlir
+  oxcaml_main))
 
 (rule
  (targets oxcaml_main_native.ml)
@@ -813,7 +823,18 @@
   caml_bindings)
  (ocamlopt_flags
   (:standard -runtime-variant nnp))
- (modules ocaml_ops mlirize mlir oxcaml_main_native))
+ (modules
+  ocaml_ops
+  helpers
+  lower_constants
+  lower_arith
+  lower_blocks
+  lower_calls
+  lower_control_flow
+  lower_to_llvm
+  mlirize
+  mlir
+  oxcaml_main_native))
 
 ; CR sdolan: Could be faster if it was closure-only?
 
@@ -835,7 +856,18 @@
   caml_bindings)
  (ocamlopt_flags
   (:standard -I +unix unix.cmxa))
- (modules ocaml_ops mlirize mlir boot_ocamlopt))
+ (modules
+  ocaml_ops
+  helpers
+  lower_constants
+  lower_arith
+  lower_blocks
+  lower_calls
+  lower_control_flow
+  lower_to_llvm
+  mlirize
+  mlir
+  boot_ocamlopt))
 
 ; The input archives (.a, .cma and .cmxa) to the following three rules
 ; must be kept in sync with each other and in a topological order.

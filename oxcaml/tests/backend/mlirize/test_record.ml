@@ -51,26 +51,26 @@ let%expect_test "record_boxed_ir" =
     @camlRecord_boxed_ir__code_begin = global i64 0
     @camlRecord_boxed_ir__code_end = global i64 0
 
-    declare ptr @caml_alloc(i64, i32)
-
     define i64 @camlRecord_boxed_ir__entry() {
       ret i64 1
     }
 
     define i64 @camlRecord_boxed_ir__test_9(i64 %0) {
       %2 = call ptr @caml_alloc(i64 2, i32 0)
-      %3 = getelementptr i64, ptr %2, i64 0
+      %3 = getelementptr i64, ptr %2, i32 0
       store i64 21, ptr %3, align 4
-      %4 = getelementptr i64, ptr %2, i64 1
+      %4 = getelementptr i64, ptr %2, i32 1
       store i64 41, ptr %4, align 4
-      %5 = getelementptr i64, ptr %2, i64 0
+      %5 = getelementptr i64, ptr %2, i32 0
       %6 = load i64, ptr %5, align 4
-      %7 = getelementptr i64, ptr %2, i64 1
+      %7 = getelementptr i64, ptr %2, i32 1
       store i64 %6, ptr %7, align 4
-      %8 = getelementptr i64, ptr %2, i64 1
+      %8 = getelementptr i64, ptr %2, i32 1
       %9 = load i64, ptr %8, align 4
       ret i64 %9
     }
+
+    declare ptr @caml_alloc(i64, i32)
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}
