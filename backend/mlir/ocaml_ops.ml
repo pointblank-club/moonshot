@@ -488,6 +488,20 @@ module Return_op = struct
       ~regions "ocaml.return" loc
 end
 
+module While_op = struct
+  let create builder ~cond_region ~body_region loc =
+    let ctx = Omlir.Builders.OpBuilder.get_context builder in
+    let attrs = [] in
+    let operands = [] in
+    let results = List.concat [[unit_type ctx]] in
+    let regions = [cond_region; body_region] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.while" loc
+
+  let create_value builder ~cond_region ~body_region loc =
+    Omlir.Operation.get_result (create builder ~cond_region ~body_region loc) 0
+end
+
 module Yield_op = struct
   let create builder ~value loc =
     let attrs = [] in

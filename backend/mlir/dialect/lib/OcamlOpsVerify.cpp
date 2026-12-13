@@ -50,3 +50,22 @@ LogicalResult ocaml::ForOp::verify() {
 
   return success();
 }
+
+LogicalResult ocaml::WhileOp::verify() {
+  Region &cond = getCondRegion();
+  if (cond.empty())
+    return emitOpError("cond region cannot be empty");
+  Block &condBlock = cond.front();
+  if (condBlock.empty())
+    return emitOpError("cond region entry block cannot be empty");
+  auto yieldOp = dyn_cast<ocaml::YieldOp>(&condBlock.back());
+  if (!yieldOp)
+    return emitOpError("cond region terminator must be ocaml.yield");
+  if (!llvm::isa<ocaml::BoolType>(yieldOp.getValue().getType()))
+    return emitOpError("cond region yield value must have !ocaml.bool type");
+
+  if (getBodyRegion().empty())
+    return emitOpError("body region cannot be empty");
+
+  return success();
+}

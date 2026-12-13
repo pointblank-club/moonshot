@@ -134,8 +134,60 @@ module Return_op : PATTERN = struct
     env
 end
 
+module While_op : PATTERN = struct
+  let op_name = "ocaml.while"
+
+  let lower ctx loc op env =
+    let builder = ctx.builder in
+    let mlir_ctx = OpBuilder.get_context builder in
+    let cur_block = Option.get (OpBuilder.get_insertion_block builder) in
+    let cur_region = Operation.get_parent_region cur_block in
+    let cond_block = Operation.Block.create () in
+    let body_block = Operation.Block.create () in
+    let exit_block = Operation.Block.create () in
+    OpBuilder.set_insertion_point_to_end builder cur_block;
+    create_llvm_br builder loc ~dest:cond_block ~operands:[];
+    Operation.Region.append_owned_block cur_region cond_block;
+    OpBuilder.set_insertion_point_to_end builder cond_block;
+    let src_cond_region = Operation.get_region op 0 in
+    let cond_env = ctx.lower_region ctx env src_cond_region in
+    let src_cond_block = Operation.Region.get_first_block src_cond_region in
+    let cond_val =
+      Operation.Block.fold_ops
+        (fun acc cond_op ->
+          if Operation.get_name cond_op = "ocaml.yield"
+          then Some (Value_map.find (Operation.get_operand cond_op 0) cond_env)
+          else acc)
+        None src_cond_block
+      |> Option.get
+    in
+    let cond_end = Option.get (OpBuilder.get_insertion_block builder) in
+    OpBuilder.set_insertion_point_to_end builder cond_end;
+    let three = llvm_i64_const builder loc 3L in
+    let eq_pred = OpBuilder.get_i64_integer_attr builder 0L in
+    let llvm_cond =
+      Llvm_ops.Icmp_op.create_value builder ~predicate:eq_pred ~lhs:cond_val
+        ~rhs:three ~result_type:(Type.i1 mlir_ctx) loc
+    in
+    create_llvm_cond_br builder loc ~cond:llvm_cond ~true_dest:body_block
+      ~true_operands:[] ~false_dest:exit_block ~false_operands:[];
+    Operation.Region.append_owned_block cur_region body_block;
+    OpBuilder.set_insertion_point_to_end builder body_block;
+    let _ = ctx.lower_region ctx env (Operation.get_region op 1) in
+    let body_end = Option.get (OpBuilder.get_insertion_block builder) in
+    OpBuilder.set_insertion_point_to_end builder body_end;
+    create_llvm_br builder loc ~dest:cond_block ~operands:[];
+    Operation.Region.append_owned_block cur_region exit_block;
+    OpBuilder.set_insertion_point_to_end builder exit_block;
+    Value_map.add
+      (Operation.get_result op 0)
+      (llvm_i64_const builder loc 1L)
+      env
+end
+
 let patterns : (module PATTERN) list =
   [ (module If_then_else_op);
     (module For_op);
+    (module While_op);
     (module Yield_op);
     (module Return_op) ]

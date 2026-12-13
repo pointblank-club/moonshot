@@ -729,6 +729,28 @@ let rec compile_expr env builder module_block block created_externs
         Ocaml_location.raise_errorf ~loc:expr.exp_loc
           "unsupported record representation")
     | _ -> None)
+  | Texp_while { wh_cond; wh_body; _ } -> (
+    let cond_region = Operation.Region.create () in
+    let cond_block = Operation.Block.create () in
+    Operation.Region.append_owned_block cond_region cond_block;
+    match
+      compile_expr env builder module_block cond_block created_externs wh_cond
+    with
+    | None -> None
+    | Some cond_val -> (
+      create_yield builder loc cond_block cond_val;
+      let body_region = Operation.Region.create () in
+      let body_block = Operation.Block.create () in
+      Operation.Region.append_owned_block body_region body_block;
+      match
+        compile_expr env builder module_block body_block created_externs wh_body
+      with
+      | None -> None
+      | Some _ ->
+        Some
+          (with_block builder block (fun () ->
+               Ocaml_ops.While_op.create_value builder ~cond_region ~body_region
+                 loc))))
   | Texp_for { for_id; for_from; for_to; for_dir; for_body; _ } -> (
     match
       ( compile_expr env builder module_block block created_externs for_from,

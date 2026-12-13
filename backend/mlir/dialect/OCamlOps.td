@@ -271,4 +271,20 @@ def ForOp : OCaml_Op<"for", [NoTerminator]> {
       "type($lower) `,` type($upper) `->` type($result) $body_region";
   let hasVerifier = 1;
 }
+
+def WhileOp : OCaml_Op<"while", [NoTerminator]> {
+  let summary = "An OCaml while-loop expression";
+  let description = [{
+    Evaluates `cond_region` (single-block, terminated by `ocaml.yield` of
+    type `!ocaml.bool`). While the yielded condition is true (`3 : i64`),
+    executes `body_region` and loops back to `cond_region`. Evaluates to
+    `!ocaml.unit`.
+  }];
+  let results = (outs UnitType:$result);
+  let regions = (region SizedRegion<1>:$cond_region,
+                        SizedRegion<1>:$body_region);
+  let assemblyFormat =
+      "attr-dict `:` type($result) `cond` $cond_region `do` $body_region";
+  let hasVerifier = 1;
+}
 #endif // OCAML_OPS

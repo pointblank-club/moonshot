@@ -1,0 +1,146 @@
+open Helpers
+
+let%expect_test "while_ir" =
+  let t =
+    test_compile ~name:"while_ir"
+      ~code:
+        {|
+    type 'a ref = { mutable contents : 'a }
+    external ref : 'a -> 'a ref = "%makemutable"
+    external ( ! ) : 'a ref -> 'a = "%field0"
+    external ( := ) : 'a ref -> 'a -> unit = "%setfield0"
+    external ( < ) : 'a -> 'a -> bool = "%lessthan"
+    external ( + ) : int -> int -> int = "%addint"
+
+    let test () =
+      let i = ref 0 in
+      while !i < 3 do
+        i := !i + 1
+      done;
+      !i
+  |}
+  in
+  verify_mlir t;
+  [%expect
+    {|
+    #loc1 = loc("while_ir.ml":10:7)
+    ocaml.module @While_ir {
+      ocaml.entry {
+      } loc(#loc)
+      ocaml.function @test("camlWhile_ir__test_12") : (!ocaml.unit) -> !ocaml.int {
+      ^bb0(%arg0: !ocaml.unit loc("while_ir.ml":10:7)):
+        %0 = ocaml.constant 0 : !ocaml.int loc(#loc2)
+        %1 = ocaml.alloc_record(%0) : (!ocaml.int) -> !ocaml.record loc(#loc3)
+        %2 = ocaml.while : !ocaml.unit cond {
+          %4 = ocaml.record_get %1[0] : !ocaml.record -> !ocaml.int loc(#loc5)
+          %5 = ocaml.constant 3 : !ocaml.int loc(#loc6)
+          %6 = ocaml.cmp "lt" %4, %5 : !ocaml.int -> !ocaml.bool loc(#loc5)
+          ocaml.yield %6 : !ocaml.bool loc(#loc4)
+        } do {
+          %4 = ocaml.record_get %1[0] : !ocaml.record -> !ocaml.int loc(#loc7)
+          %5 = ocaml.constant 1 : !ocaml.int loc(#loc8)
+          %6 = ocaml.binop "+" %4, %5 : !ocaml.int, !ocaml.int -> !ocaml.int loc(#loc7)
+          %7 = ocaml.record_set %1[0] = %6 : !ocaml.record, !ocaml.int -> !ocaml.unit loc(#loc9)
+        } loc(#loc4)
+        %3 = ocaml.record_get %1[0] : !ocaml.record -> !ocaml.int loc(#loc10)
+        ocaml.return %3 : !ocaml.int loc(#loc1)
+      } loc(#loc1)
+    } loc(#loc)
+    #loc = loc(unknown)
+    #loc2 = loc("while_ir.ml":10:19)
+    #loc3 = loc("while_ir.ml":10:15)
+    #loc4 = loc("while_ir.ml":11:7)
+    #loc5 = loc("while_ir.ml":11:13)
+    #loc6 = loc("while_ir.ml":11:18)
+    #loc7 = loc("while_ir.ml":12:14)
+    #loc8 = loc("while_ir.ml":12:19)
+    #loc9 = loc("while_ir.ml":12:9)
+    #loc10 = loc("while_ir.ml":14:7)
+    |}];
+  verify_llvm t;
+  [%expect
+    {|
+    ; ModuleID = 'while_ir.ml'
+    source_filename = "while_ir.ml"
+
+    @camlWhile_ir__gc_roots = global i64 0
+    @camlWhile_ir__data_begin = global i64 0
+    @camlWhile_ir__data_end = global i64 0
+    @camlWhile_ir__code_begin = global i64 0
+    @camlWhile_ir__code_end = global i64 0
+
+    define i64 @camlWhile_ir__entry() {
+      ret i64 1
+    }
+
+    define i64 @camlWhile_ir__test_12(i64 %0) {
+      %2 = call ptr @caml_alloc(i64 1, i32 0)
+      %3 = getelementptr i64, ptr %2, i32 0
+      store i64 1, ptr %3, align 4
+      br label %4
+
+    4:                                                ; preds = %10, %1
+      %5 = getelementptr i64, ptr %2, i32 0
+      %6 = load i64, ptr %5, align 4
+      %7 = icmp slt i64 %6, 7
+      %8 = select i1 %7, i64 3, i64 1
+      %9 = icmp eq i64 %8, 3
+      br i1 %9, label %10, label %16
+
+    10:                                               ; preds = %4
+      %11 = getelementptr i64, ptr %2, i32 0
+      %12 = load i64, ptr %11, align 4
+      %13 = add i64 %12, 3
+      %14 = sub i64 %13, 1
+      %15 = getelementptr i64, ptr %2, i32 0
+      store i64 %14, ptr %15, align 4
+      br label %4
+
+    16:                                               ; preds = %4
+      %17 = getelementptr i64, ptr %2, i32 0
+      %18 = load i64, ptr %17, align 4
+      ret i64 %18
+    }
+
+    declare ptr @caml_alloc(i64, i32)
+
+    !llvm.module.flags = !{!0}
+    !llvm.ident = !{!1}
+
+    !0 = !{i32 2, !"Debug Info Version", i32 3}
+    !1 = !{!"OCaml MLIR dialect unknown"}
+    |}]
+
+let%expect_test "while_execution" =
+  let t =
+    test_compile_and_run ~name:"while_exec"
+      ~code:
+        {|
+    type 'a ref = { mutable contents : 'a }
+    external ref : 'a -> 'a ref = "%makemutable"
+    external ( ! ) : 'a ref -> 'a = "%field0"
+    external ( := ) : 'a ref -> 'a -> unit = "%setfield0"
+    external ( < ) : 'a -> 'a -> bool = "%lessthan"
+    external ( + ) : int -> int -> int = "%addint"
+    external print_int : int -> unit = "print_int"
+
+    let () =
+      let i = ref 0 in
+      let sum = ref 0 in
+      while !i < 5 do
+        sum := !sum + !i;
+        i := !i + 1
+      done;
+      print_int !sum;
+      let skipped = ref 42 in
+      while false do
+        skipped := 0
+      done;
+      print_int !skipped
+  |}
+  in
+  verify_stdout t;
+  [%expect {|
+    10
+    42
+    |}]
