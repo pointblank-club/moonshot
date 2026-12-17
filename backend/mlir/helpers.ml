@@ -26,6 +26,7 @@ let convert_type ctx ty =
     || Type.equal ty (Ocaml_ops.float_array_type ctx)
     || Type.equal ty (Ocaml_ops.record_type ctx)
     || Type.equal ty (Ocaml_ops.value_type ctx)
+    || Type.equal ty (Ocaml_ops.closure_type ctx)
   then llvm_ptr_type ctx
   else Type.i64 ctx
 
@@ -34,7 +35,10 @@ type state =
     mod_block : Operation.Block.t;
     extern_targets : (string, string) Hashtbl.t;
     extern_types : (string, Type.t) Hashtbl.t;
+    functions : (string, Type.t) Hashtbl.t;
+    static_closures : (string, unit) Hashtbl.t;
     mutable declared_externs : string list;
+    mutable calling_conventions : (string * int) list;
     mutable copy_double_declared : bool;
     mutable const_index : int
   }
@@ -44,7 +48,10 @@ let create_state ~module_name ~mod_block =
     mod_block;
     extern_targets = Hashtbl.create 16;
     extern_types = Hashtbl.create 16;
+    functions = Hashtbl.create 16;
+    static_closures = Hashtbl.create 16;
     declared_externs = [];
+    calling_conventions = [];
     copy_double_declared = false;
     const_index = 0
   }
@@ -54,8 +61,18 @@ let collect_module_metadata state ocaml_mod =
   let block = Operation.Region.get_first_block region in
   Operation.Block.iter_ops
     (fun op ->
-      if Operation.get_name op = "ocaml.extern"
-      then
+      let string_attr name =
+        Option.get (Operation.get_attr op name) |> Attribute.get_string_value
+      in
+      match Operation.get_name op with
+      | "ocaml.function" ->
+        Hashtbl.replace state.functions
+          (string_attr "mangled_name")
+          (Option.get (Operation.get_attr op "function_type")
+          |> Attribute.get_type_value)
+      | "ocaml.static_closure" ->
+        Hashtbl.replace state.static_closures (string_attr "symbol") ()
+      | "ocaml.extern" -> (
         match
           Operation.get_attr op "sym_name", Operation.get_attr op "target"
         with
@@ -69,6 +86,7 @@ let collect_module_metadata state ocaml_mod =
               (Attribute.get_type_value ft_attr)
           | _ -> ())
         | _ -> ())
+      | _ -> ())
     block
 
 let encode_le64 buf v =
@@ -176,11 +194,16 @@ let create_llvm_call builder loc ?callee ~args ~result_type () =
 
 let create_llvm_void_call builder loc ~callee ~args =
   ignore
-    (create_llvm_call_op builder loc ~callee ~args ~results:[] ()
-      : Operation.t)
+    (create_llvm_call_op builder loc ~callee ~args ~results:[] () : Operation.t)
+
+(* What a function following the native OCaml calling convention returns: the
+   domain state and allocation pointers, then the result. *)
+let ocaml_abi_result_type ctx = Type.parse ctx "!llvm.struct<(i64, i64, i64)>"
 
 let llvm_type_to_string ctx ty =
-  if Type.equal ty (Type.i64 ctx)
+  if Type.equal ty (ocaml_abi_result_type ctx)
+  then "!llvm.struct<(i64, i64, i64)>"
+  else if Type.equal ty (Type.i64 ctx)
   then "i64"
   else if Type.equal ty (Type.i32 ctx)
   then "i32"
@@ -298,6 +321,124 @@ let box_float state builder loc f64_val =
   in
   Llvm_ops.Int_to_ptr_op.create_value builder ~arg:boxed
     ~result_type:(llvm_ptr_type ctx) loc
+
+(* LLVM calling convention ids of the OxCaml LLVM fork, applied to functions and
+   their direct calls by name after translation to LLVM IR. *)
+let ocaml_calling_convention = 128
+
+let caml_c_call_calling_convention = 129
+
+let set_calling_convention state sym cc =
+  if not (List.mem_assoc sym state.calling_conventions)
+  then state.calling_conventions <- (sym, cc) :: state.calling_conventions
+
+let load_domain_state state builder loc =
+  let ptr = llvm_ptr_type (OpBuilder.get_context builder) in
+  ensure_caml_state state builder loc;
+  let addr =
+    Llvm_ops.Address_of_op.create_value builder ~global_name:"caml_state"
+      ~result_type:ptr loc
+  in
+  create_llvm_load builder loc ~addr ~result_type:ptr
+
+let young_ptr_addr builder loc domain_state =
+  llvm_gep_const builder loc
+    ~elem_type:(Type.i8 (OpBuilder.get_context builder))
+    ~base:domain_state ~index:8
+
+let to_ocaml_abi_value builder loc v =
+  let ctx = OpBuilder.get_context builder in
+  if Type.equal (Value.get_type v) (llvm_ptr_type ctx)
+  then
+    Llvm_ops.Ptr_to_int_op.create_value builder ~arg:v
+      ~result_type:(Type.i64 ctx) loc
+  else v
+
+let of_ocaml_abi_value builder loc v ~result_type =
+  if Type.equal result_type (llvm_ptr_type (OpBuilder.get_context builder))
+  then Llvm_ops.Int_to_ptr_op.create_value builder ~arg:v ~result_type loc
+  else v
+
+let extract_ocaml_abi_result builder loc res index =
+  let ctx = OpBuilder.get_context builder in
+  Llvm_ops.Extract_value_op.create_value builder
+    ~position:(Attribute.parse ctx (Printf.sprintf "array<i64: %d>" index))
+    ~container:res ~result_type:(Type.i64 ctx) loc
+
+(* Native code built without frame pointers uses %rbp as an ordinary register,
+   while the OCaml calling convention of the LLVM fork treats it as preserved:
+   an empty asm statement clobbering it right after such calls keeps values out
+   of it. *)
+let clobber_frame_pointer_register builder loc =
+  let ctx = OpBuilder.get_context builder in
+  let attrs =
+    [ OpBuilder.get_named_attr builder "asm_string"
+        (OpBuilder.get_string_attr builder "");
+      OpBuilder.get_named_attr builder "constraints"
+        (OpBuilder.get_string_attr builder "~{rbp}");
+      OpBuilder.get_named_attr builder "has_side_effects"
+        (OpBuilder.get_unit_attr builder);
+      OpBuilder.get_named_attr builder "tail_call_kind"
+        (Attribute.parse ctx "#llvm.tailcallkind<none>") ]
+  in
+  ignore
+    (OpBuilder.create_op builder ~attrs ~operands:[] ~results:[]
+       "llvm.inline_asm" loc
+      : Operation.t)
+
+(* Calls [callee], a function following the native OCaml calling convention
+   (such as [caml_applyN]), from code that keeps the allocation pointer in the
+   domain state. *)
+let call_ocaml_abi state builder loc ~callee ~args ~result_type =
+  let ctx = OpBuilder.get_context builder in
+  let i64 = Type.i64 ctx in
+  let abi_res = ocaml_abi_result_type ctx in
+  let args = List.map (to_ocaml_abi_value builder loc) args in
+  ensure_extern_func state builder loc ~sym_name:callee
+    ~function_type:
+      (llvm_func_type ctx
+         ~inputs:(i64 :: i64 :: List.map Value.get_type args)
+         ~result:abi_res);
+  set_calling_convention state callee ocaml_calling_convention;
+  let domain_state = load_domain_state state builder loc in
+  let young_addr = young_ptr_addr builder loc domain_state in
+  let young = create_llvm_load builder loc ~addr:young_addr ~result_type:i64 in
+  let ds =
+    Llvm_ops.Ptr_to_int_op.create_value builder ~arg:domain_state
+      ~result_type:i64 loc
+  in
+  let res =
+    create_llvm_call builder loc ~callee ~args:(ds :: young :: args)
+      ~result_type:abi_res ()
+  in
+  clobber_frame_pointer_register builder loc;
+  create_llvm_store builder loc
+    ~value:(extract_ocaml_abi_result builder loc res 1)
+    ~addr:young_addr;
+  of_ocaml_abi_value builder loc
+    (extract_ocaml_abi_result builder loc res 2)
+    ~result_type
+
+let rec split_at n l =
+  match n, l with
+  | 0, _ | _, [] -> [], l
+  | n, x :: l ->
+    let before, after = split_at (n - 1) l in
+    x :: before, after
+
+(* Word offsets, from the start of a set of closures, of the slot of each
+   function of the given arities, and of the environment. Slots after the first
+   are preceded by an [Infix_tag] header. *)
+let closure_layout arities =
+  let slot_size arity = if arity = 1 then 2 else 3 in
+  let next, rev_offsets =
+    List.fold_left
+      (fun (next, offsets) arity ->
+        let offset = if offsets = [] then next else next + 1 in
+        offset + slot_size arity, offset :: offsets)
+      (0, []) arities
+  in
+  List.rev rev_offsets, next
 
 type lower_ctx =
   { state : state;

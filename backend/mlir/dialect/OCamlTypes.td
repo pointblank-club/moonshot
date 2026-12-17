@@ -70,6 +70,10 @@ def RecordType : BoxedType<"Record", "record", 0> {
   let summary = "OCaml boxed record type";
 }
 
+def ClosureType : BoxedType<"Closure", "closure", 247> {
+  let summary = "OCaml closure (function value) type";
+}
+
 def IntType : UnboxedType<"Int", "int"> {
   let summary = "OCaml int type";
 }

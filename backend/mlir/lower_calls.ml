@@ -79,6 +79,7 @@ module Extern_call_op : PATTERN = struct
     in
     ensure_extern_func state builder loc ~sym_name:"caml_c_call"
       ~function_type:c_call_ft;
+    set_calling_convention state "caml_c_call" caml_c_call_calling_convention;
     let c_call_addr =
       Llvm_ops.Address_of_op.create_value builder ~global_name:"caml_c_call"
         ~result_type:ptr loc

@@ -11,27 +11,39 @@ let%expect_test "value_type_ir" =
   in
   verify_mlir t;
   [%expect {|
-    #loc1 = loc("value_type_ir.ml":2:17)
-    #loc2 = loc("value_type_ir.ml":3:18)
+    #loc3 = loc("value_type_ir.ml":2:17)
+    #loc4 = loc("value_type_ir.ml":3:18)
     ocaml.module @Value_type_ir {
       ocaml.module_block "camlValue_type_ir"(2), "camlValue_type_ir__mlir_private"(0) loc(#loc)
       ocaml.entry {
+        %0 = ocaml.closure_symbol "camlValue_type_ir__dup_4_closure" : !ocaml.closure loc(#loc1)
+        %1 = ocaml.coerce %0 : !ocaml.closure -> !ocaml.value loc(#loc1)
+        %2 = ocaml.global "camlValue_type_ir" : !ocaml.value loc(#loc1)
+        %3 = ocaml.block_set %2[0] = %1 {initialize} : !ocaml.value, !ocaml.value -> !ocaml.unit loc(#loc1)
+        %4 = ocaml.closure_symbol "camlValue_type_ir__use_7_closure" : !ocaml.closure loc(#loc2)
+        %5 = ocaml.coerce %4 : !ocaml.closure -> !ocaml.value loc(#loc2)
+        %6 = ocaml.global "camlValue_type_ir" : !ocaml.value loc(#loc2)
+        %7 = ocaml.block_set %6[1] = %5 {initialize} : !ocaml.value, !ocaml.value -> !ocaml.unit loc(#loc2)
       } loc(#loc)
       ocaml.function @dup("camlValue_type_ir__dup_4") : (!ocaml.value) -> !ocaml.value {
       ^bb0(%arg0: !ocaml.value loc("value_type_ir.ml":2:17)):
-        %0 = ocaml.alloc_block 0(%arg0, %arg0) : (!ocaml.value, !ocaml.value) -> !ocaml.value loc(#loc1)
-        ocaml.return %0 : !ocaml.value loc(#loc1)
-      } loc(#loc1)
+        %0 = ocaml.alloc_block 0(%arg0, %arg0) : (!ocaml.value, !ocaml.value) -> !ocaml.value loc(#loc3)
+        ocaml.return %0 : !ocaml.value loc(#loc3)
+      } loc(#loc3)
+      ocaml.static_closure "camlValue_type_ir__dup_4_closure" = "camlValue_type_ir__dup_4" loc(#loc1)
       ocaml.function @use("camlValue_type_ir__use_7") : (!ocaml.unit) -> !ocaml.value {
       ^bb0(%arg0: !ocaml.unit loc("value_type_ir.ml":3:18)):
-        %0 = ocaml.constant 3 : !ocaml.int loc(#loc3)
-        %1 = ocaml.coerce %0 : !ocaml.int -> !ocaml.value loc(#loc2)
-        %2 = ocaml.call "dup"("camlValue_type_ir__dup_4") (%1) : (!ocaml.value) -> !ocaml.value loc(#loc2)
-        ocaml.return %2 : !ocaml.value loc(#loc2)
-      } loc(#loc2)
+        %0 = ocaml.constant 3 : !ocaml.int loc(#loc5)
+        %1 = ocaml.coerce %0 : !ocaml.int -> !ocaml.value loc(#loc4)
+        %2 = ocaml.call "dup"("camlValue_type_ir__dup_4") (%1) : (!ocaml.value) -> !ocaml.value loc(#loc4)
+        ocaml.return %2 : !ocaml.value loc(#loc4)
+      } loc(#loc4)
+      ocaml.static_closure "camlValue_type_ir__use_7_closure" = "camlValue_type_ir__use_7" loc(#loc2)
     } loc(#loc)
     #loc = loc(unknown)
-    #loc3 = loc("value_type_ir.ml":3:22)
+    #loc1 = loc("value_type_ir.ml":2:5)
+    #loc2 = loc("value_type_ir.ml":3:5)
+    #loc5 = loc("value_type_ir.ml":3:22)
     |}]
 
 let%expect_test "boxed_integer_ir" =

@@ -226,69 +226,75 @@ let%expect_test "array_get_set_length" =
   verify_mlir t;
   [%expect
     {|
-    #loc1 = loc("array_get_set_length.ml":8:7)
+    #loc2 = loc("array_get_set_length.ml":8:7)
     ocaml.module @Array_get_set_length {
       ocaml.module_block "camlArray_get_set_length"(1), "camlArray_get_set_length__mlir_private"(0) loc(#loc)
       ocaml.entry {
+        %0 = ocaml.closure_symbol "camlArray_get_set_length__test_8_closure" : !ocaml.closure loc(#loc1)
+        %1 = ocaml.coerce %0 : !ocaml.closure -> !ocaml.value loc(#loc1)
+        %2 = ocaml.global "camlArray_get_set_length" : !ocaml.value loc(#loc1)
+        %3 = ocaml.block_set %2[0] = %1 {initialize} : !ocaml.value, !ocaml.value -> !ocaml.unit loc(#loc1)
       } loc(#loc)
       ocaml.function @test("camlArray_get_set_length__test_8") : (!ocaml.unit) -> !ocaml.unit {
       ^bb0(%arg0: !ocaml.unit loc("array_get_set_length.ml":8:7)):
-        %0 = ocaml.constant 10 : !ocaml.int loc(#loc2)
-        %1 = ocaml.constant 20 : !ocaml.int loc(#loc3)
-        %2 = ocaml.alloc_array(%0, %1) : (!ocaml.int, !ocaml.int) -> !ocaml.array loc(#loc4)
-        %3 = ocaml.array_length %2 : !ocaml.array -> !ocaml.int loc(#loc5)
-        %4 = ocaml.constant 0 : !ocaml.int loc(#loc6)
-        %5 = ocaml.array_length %2 : !ocaml.array -> !ocaml.int loc(#loc7)
-        %6 = ocaml.constant 0 : !ocaml.int loc(#loc7)
-        %7 = ocaml.cmp "ge" %4, %6 : !ocaml.int -> !ocaml.bool loc(#loc7)
+        %0 = ocaml.constant 10 : !ocaml.int loc(#loc3)
+        %1 = ocaml.constant 20 : !ocaml.int loc(#loc4)
+        %2 = ocaml.alloc_array(%0, %1) : (!ocaml.int, !ocaml.int) -> !ocaml.array loc(#loc5)
+        %3 = ocaml.array_length %2 : !ocaml.array -> !ocaml.int loc(#loc6)
+        %4 = ocaml.constant 0 : !ocaml.int loc(#loc7)
+        %5 = ocaml.array_length %2 : !ocaml.array -> !ocaml.int loc(#loc8)
+        %6 = ocaml.constant 0 : !ocaml.int loc(#loc8)
+        %7 = ocaml.cmp "ge" %4, %6 : !ocaml.int -> !ocaml.bool loc(#loc8)
         %8 = ocaml.if_then_else %7 : !ocaml.bool -> !ocaml.bool then {
-          %17 = ocaml.cmp "lt" %4, %5 : !ocaml.int -> !ocaml.bool loc(#loc7)
-          ocaml.yield %17 : !ocaml.bool loc(#loc7)
+          %17 = ocaml.cmp "lt" %4, %5 : !ocaml.int -> !ocaml.bool loc(#loc8)
+          ocaml.yield %17 : !ocaml.bool loc(#loc8)
         } else {
-          %17 = ocaml.constant 0 : !ocaml.bool loc(#loc7)
-          ocaml.yield %17 : !ocaml.bool loc(#loc7)
-        } loc(#loc7)
+          %17 = ocaml.constant 0 : !ocaml.bool loc(#loc8)
+          ocaml.yield %17 : !ocaml.bool loc(#loc8)
+        } loc(#loc8)
         %9 = ocaml.if_then_else %8 : !ocaml.bool -> !ocaml.int then {
-          %17 = ocaml.array_get %2[%4] : !ocaml.array, !ocaml.int -> !ocaml.int loc(#loc7)
-          ocaml.yield %17 : !ocaml.int loc(#loc7)
+          %17 = ocaml.array_get %2[%4] : !ocaml.array, !ocaml.int -> !ocaml.int loc(#loc8)
+          ocaml.yield %17 : !ocaml.int loc(#loc8)
         } else {
-          %17 = ocaml.extern_call @caml_array_get(%2, %4) : (!ocaml.array, !ocaml.int) -> !ocaml.int loc(#loc7)
-          ocaml.yield %17 : !ocaml.int loc(#loc7)
-        } loc(#loc7)
-        %10 = ocaml.constant 1 : !ocaml.int loc(#loc8)
-        %11 = ocaml.binop "+" %9, %3 : !ocaml.int, !ocaml.int -> !ocaml.int loc(#loc9)
-        %12 = ocaml.array_length %2 : !ocaml.array -> !ocaml.int loc(#loc10)
-        %13 = ocaml.constant 0 : !ocaml.int loc(#loc10)
-        %14 = ocaml.cmp "ge" %10, %13 : !ocaml.int -> !ocaml.bool loc(#loc10)
+          %17 = ocaml.extern_call @caml_array_get(%2, %4) : (!ocaml.array, !ocaml.int) -> !ocaml.int loc(#loc8)
+          ocaml.yield %17 : !ocaml.int loc(#loc8)
+        } loc(#loc8)
+        %10 = ocaml.constant 1 : !ocaml.int loc(#loc9)
+        %11 = ocaml.binop "+" %9, %3 : !ocaml.int, !ocaml.int -> !ocaml.int loc(#loc10)
+        %12 = ocaml.array_length %2 : !ocaml.array -> !ocaml.int loc(#loc11)
+        %13 = ocaml.constant 0 : !ocaml.int loc(#loc11)
+        %14 = ocaml.cmp "ge" %10, %13 : !ocaml.int -> !ocaml.bool loc(#loc11)
         %15 = ocaml.if_then_else %14 : !ocaml.bool -> !ocaml.bool then {
-          %17 = ocaml.cmp "lt" %10, %12 : !ocaml.int -> !ocaml.bool loc(#loc10)
-          ocaml.yield %17 : !ocaml.bool loc(#loc10)
+          %17 = ocaml.cmp "lt" %10, %12 : !ocaml.int -> !ocaml.bool loc(#loc11)
+          ocaml.yield %17 : !ocaml.bool loc(#loc11)
         } else {
-          %17 = ocaml.constant 0 : !ocaml.bool loc(#loc10)
-          ocaml.yield %17 : !ocaml.bool loc(#loc10)
-        } loc(#loc10)
+          %17 = ocaml.constant 0 : !ocaml.bool loc(#loc11)
+          ocaml.yield %17 : !ocaml.bool loc(#loc11)
+        } loc(#loc11)
         %16 = ocaml.if_then_else %15 : !ocaml.bool -> !ocaml.unit then {
-          %17 = ocaml.array_set %2[%10] = %11 : !ocaml.array, !ocaml.int, !ocaml.int -> !ocaml.unit loc(#loc10)
-          ocaml.yield %17 : !ocaml.unit loc(#loc10)
+          %17 = ocaml.array_set %2[%10] = %11 : !ocaml.array, !ocaml.int, !ocaml.int -> !ocaml.unit loc(#loc11)
+          ocaml.yield %17 : !ocaml.unit loc(#loc11)
         } else {
-          %17 = ocaml.extern_call @caml_array_set(%2, %10, %11) : (!ocaml.array, !ocaml.int, !ocaml.int) -> !ocaml.unit loc(#loc10)
-          ocaml.yield %17 : !ocaml.unit loc(#loc10)
-        } loc(#loc10)
-        ocaml.return %16 : !ocaml.unit loc(#loc1)
-      } loc(#loc1)
-      ocaml.extern @caml_array_get {target = "caml_array_get"} : (!ocaml.array, !ocaml.int) -> !ocaml.int loc(#loc7)
-      ocaml.extern @caml_array_set {target = "caml_array_set"} : (!ocaml.array, !ocaml.int, !ocaml.int) -> !ocaml.unit loc(#loc10)
+          %17 = ocaml.extern_call @caml_array_set(%2, %10, %11) : (!ocaml.array, !ocaml.int, !ocaml.int) -> !ocaml.unit loc(#loc11)
+          ocaml.yield %17 : !ocaml.unit loc(#loc11)
+        } loc(#loc11)
+        ocaml.return %16 : !ocaml.unit loc(#loc2)
+      } loc(#loc2)
+      ocaml.extern @caml_array_get {target = "caml_array_get"} : (!ocaml.array, !ocaml.int) -> !ocaml.int loc(#loc8)
+      ocaml.extern @caml_array_set {target = "caml_array_set"} : (!ocaml.array, !ocaml.int, !ocaml.int) -> !ocaml.unit loc(#loc11)
+      ocaml.static_closure "camlArray_get_set_length__test_8_closure" = "camlArray_get_set_length__test_8" loc(#loc1)
     } loc(#loc)
     #loc = loc(unknown)
-    #loc2 = loc("array_get_set_length.ml":8:20)
-    #loc3 = loc("array_get_set_length.ml":8:24)
-    #loc4 = loc("array_get_set_length.ml":8:17)
-    #loc5 = loc("array_get_set_length.ml":9:17)
-    #loc6 = loc("array_get_set_length.ml":10:29)
-    #loc7 = loc("array_get_set_length.ml":10:15)
-    #loc8 = loc("array_get_set_length.ml":11:21)
-    #loc9 = loc("array_get_set_length.ml":11:23)
-    #loc10 = loc("array_get_set_length.ml":11:7)
+    #loc1 = loc("array_get_set_length.ml":7:5)
+    #loc3 = loc("array_get_set_length.ml":8:20)
+    #loc4 = loc("array_get_set_length.ml":8:24)
+    #loc5 = loc("array_get_set_length.ml":8:17)
+    #loc6 = loc("array_get_set_length.ml":9:17)
+    #loc7 = loc("array_get_set_length.ml":10:29)
+    #loc8 = loc("array_get_set_length.ml":10:15)
+    #loc9 = loc("array_get_set_length.ml":11:21)
+    #loc10 = loc("array_get_set_length.ml":11:23)
+    #loc11 = loc("array_get_set_length.ml":11:7)
     |}];
   verify_std_mlir t;
   [%expect
@@ -309,9 +315,16 @@ let%expect_test "array_get_set_length" =
         llvm.return %4 : !llvm.array<2 x ptr>
       }
       llvm.func @camlArray_get_set_length__entry() -> i64 {
-        %0 = llvm.mlir.constant(1 : i64) : i64
-        llvm.return %0 : i64
+        %0 = llvm.mlir.addressof @camlArray_get_set_length__test_8_closure : !llvm.ptr
+        %1 = llvm.mlir.addressof @camlArray_get_set_length : !llvm.ptr
+        %2 = llvm.getelementptr %1[0] : (!llvm.ptr) -> !llvm.ptr, i64
+        %3 = llvm.ptrtoint %0 : !llvm.ptr to i64
+        llvm.call @caml_initialize(%2, %3) : (!llvm.ptr, i64) -> ()
+        %4 = llvm.mlir.constant(1 : i64) : i64
+        %5 = llvm.mlir.constant(1 : i64) : i64
+        llvm.return %5 : i64
       }
+      llvm.func @caml_initialize(!llvm.ptr, i64)
       llvm.func @camlArray_get_set_length__test_8(%arg0: i64) -> i64 {
         %0 = llvm.mlir.constant(21 : i64) : i64
         %1 = llvm.mlir.constant(41 : i64) : i64
@@ -435,6 +448,33 @@ let%expect_test "array_get_set_length" =
       llvm.mlir.global external thread_local @caml_state() {addr_space = 0 : i32} : !llvm.ptr
       llvm.func @caml_c_call(i64, i64, !llvm.ptr, i64) -> i64
       llvm.func @caml_array_set(i64, i64, i64) -> i64
+      llvm.func @camlArray_get_set_length__test_8_abi(%arg0: i64, %arg1: i64, %arg2: i64, %arg3: i64) -> !llvm.struct<(i64, i64, i64)> {
+        %0 = llvm.inttoptr %arg0 : i64 to !llvm.ptr
+        %1 = llvm.getelementptr %0[8] : (!llvm.ptr) -> !llvm.ptr, i8
+        llvm.store %arg1, %1 : i64, !llvm.ptr
+        %2 = llvm.call @camlArray_get_set_length__test_8(%arg2) : (i64) -> i64
+        %3 = llvm.load %1 : !llvm.ptr -> i64
+        %4 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
+        %5 = llvm.insertvalue %arg0, %4[0] : !llvm.struct<(i64, i64, i64)>
+        %6 = llvm.insertvalue %3, %5[1] : !llvm.struct<(i64, i64, i64)>
+        %7 = llvm.insertvalue %2, %6[2] : !llvm.struct<(i64, i64, i64)>
+        llvm.return %7 : !llvm.struct<(i64, i64, i64)>
+      }
+      llvm.mlir.global external @camlArray_get_set_length__test_8_closure_block() {addr_space = 0 : i32} : !llvm.struct<(i64, ptr, i64)> {
+        %0 = llvm.mlir.addressof @camlArray_get_set_length__test_8_abi : !llvm.ptr
+        %1 = llvm.mlir.constant(108086391056891909 : i64) : i64
+        %2 = llvm.mlir.constant(3063 : i64) : i64
+        %3 = llvm.mlir.undef : !llvm.struct<(i64, ptr, i64)>
+        %4 = llvm.insertvalue %2, %3[0] : !llvm.struct<(i64, ptr, i64)>
+        %5 = llvm.insertvalue %0, %4[1] : !llvm.struct<(i64, ptr, i64)>
+        %6 = llvm.insertvalue %1, %5[2] : !llvm.struct<(i64, ptr, i64)>
+        llvm.return %6 : !llvm.struct<(i64, ptr, i64)>
+      }
+      llvm.mlir.alias external @camlArray_get_set_length__test_8_closure : i64 {
+        %0 = llvm.mlir.addressof @camlArray_get_set_length__test_8_closure_block : !llvm.ptr
+        %1 = llvm.getelementptr %0[1] : (!llvm.ptr) -> !llvm.ptr, i64
+        llvm.return %1 : !llvm.ptr
+      }
       llvm.mlir.global external @camlArray_get_set_length__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlArray_get_set_length__data_end(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlArray_get_set_length__code_begin(0 : i64) {addr_space = 0 : i32} : i64
@@ -450,16 +490,21 @@ let%expect_test "array_get_set_length" =
     @camlArray_get_set_length__mlir_block = global [2 x i64] [i64 1792, i64 1]
     @camlArray_get_set_length__gc_roots = global [2 x ptr] [ptr @camlArray_get_set_length, ptr null]
     @caml_state = external thread_local global ptr
+    @camlArray_get_set_length__test_8_closure_block = global { i64, ptr, i64 } { i64 3063, ptr @camlArray_get_set_length__test_8_abi, i64 108086391056891909 }
     @camlArray_get_set_length__data_begin = global i64 0
     @camlArray_get_set_length__data_end = global i64 0
     @camlArray_get_set_length__code_begin = global i64 0
     @camlArray_get_set_length__code_end = global i64 0
 
     @camlArray_get_set_length = alias i64, getelementptr inbounds nuw (i8, ptr @camlArray_get_set_length__mlir_block, i64 8)
+    @camlArray_get_set_length__test_8_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlArray_get_set_length__test_8_closure_block, i64 8)
 
     define i64 @camlArray_get_set_length__entry() {
+      call void @caml_initialize(ptr @camlArray_get_set_length, i64 ptrtoint (ptr @camlArray_get_set_length__test_8_closure to i64))
       ret i64 1
     }
+
+    declare void @caml_initialize(ptr, i64)
 
     define i64 @camlArray_get_set_length__test_8(i64 %0) {
       %2 = call ptr @caml_alloc(i64 2, i32 0)
@@ -555,6 +600,18 @@ let%expect_test "array_get_set_length" =
     declare cc129 i64 @caml_c_call(i64, i64, ptr, i64)
 
     declare i64 @caml_array_set(i64, i64, i64)
+
+    define ocamlcc { i64, i64, i64 } @camlArray_get_set_length__test_8_abi(i64 %0, i64 %1, i64 %2, i64 %3) {
+      %5 = inttoptr i64 %0 to ptr
+      %6 = getelementptr i8, ptr %5, i32 8
+      store i64 %1, ptr %6, align 4
+      %7 = call i64 @camlArray_get_set_length__test_8(i64 %2)
+      %8 = load i64, ptr %6, align 4
+      %9 = insertvalue { i64, i64, i64 } undef, i64 %0, 0
+      %10 = insertvalue { i64, i64, i64 } %9, i64 %8, 1
+      %11 = insertvalue { i64, i64, i64 } %10, i64 %7, 2
+      ret { i64, i64, i64 } %11
+    }
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}
@@ -744,89 +801,95 @@ let%expect_test "float_array_get_set_length" =
   verify_mlir t;
   [%expect
     {|
-    #loc1 = loc("float_array_get_set_length.ml":9:7)
+    #loc2 = loc("float_array_get_set_length.ml":9:7)
     ocaml.module @Float_array_get_set_length {
       ocaml.module_block "camlFloat_array_get_set_length"(1), "camlFloat_array_get_set_length__mlir_private"(0) loc(#loc)
       ocaml.entry {
+        %0 = ocaml.closure_symbol "camlFloat_array_get_set_length__test_9_closure" : !ocaml.closure loc(#loc1)
+        %1 = ocaml.coerce %0 : !ocaml.closure -> !ocaml.value loc(#loc1)
+        %2 = ocaml.global "camlFloat_array_get_set_length" : !ocaml.value loc(#loc1)
+        %3 = ocaml.block_set %2[0] = %1 {initialize} : !ocaml.value, !ocaml.value -> !ocaml.unit loc(#loc1)
       } loc(#loc)
       ocaml.function @test("camlFloat_array_get_set_length__test_9") : (!ocaml.unit) -> !ocaml.int {
       ^bb0(%arg0: !ocaml.unit loc("float_array_get_set_length.ml":9:7)):
-        %0 = ocaml.constant 1.500000e+00 : f64 : !ocaml.float loc(#loc2)
-        %1 = ocaml.constant 2.500000e+00 : f64 : !ocaml.float loc(#loc3)
-        %2 = ocaml.alloc_float_array(%0, %1) : (!ocaml.float, !ocaml.float) -> !ocaml.float_array loc(#loc4)
-        %3 = ocaml.float_array_length %2 : !ocaml.float_array -> !ocaml.int loc(#loc5)
-        %4 = ocaml.constant 0 : !ocaml.int loc(#loc6)
-        %5 = ocaml.float_array_length %2 : !ocaml.float_array -> !ocaml.int loc(#loc7)
-        %6 = ocaml.constant 0 : !ocaml.int loc(#loc7)
-        %7 = ocaml.cmp "ge" %4, %6 : !ocaml.int -> !ocaml.bool loc(#loc7)
+        %0 = ocaml.constant 1.500000e+00 : f64 : !ocaml.float loc(#loc3)
+        %1 = ocaml.constant 2.500000e+00 : f64 : !ocaml.float loc(#loc4)
+        %2 = ocaml.alloc_float_array(%0, %1) : (!ocaml.float, !ocaml.float) -> !ocaml.float_array loc(#loc5)
+        %3 = ocaml.float_array_length %2 : !ocaml.float_array -> !ocaml.int loc(#loc6)
+        %4 = ocaml.constant 0 : !ocaml.int loc(#loc7)
+        %5 = ocaml.float_array_length %2 : !ocaml.float_array -> !ocaml.int loc(#loc8)
+        %6 = ocaml.constant 0 : !ocaml.int loc(#loc8)
+        %7 = ocaml.cmp "ge" %4, %6 : !ocaml.int -> !ocaml.bool loc(#loc8)
         %8 = ocaml.if_then_else %7 : !ocaml.bool -> !ocaml.bool then {
-          %23 = ocaml.cmp "lt" %4, %5 : !ocaml.int -> !ocaml.bool loc(#loc7)
-          ocaml.yield %23 : !ocaml.bool loc(#loc7)
+          %23 = ocaml.cmp "lt" %4, %5 : !ocaml.int -> !ocaml.bool loc(#loc8)
+          ocaml.yield %23 : !ocaml.bool loc(#loc8)
         } else {
-          %23 = ocaml.constant 0 : !ocaml.bool loc(#loc7)
-          ocaml.yield %23 : !ocaml.bool loc(#loc7)
-        } loc(#loc7)
+          %23 = ocaml.constant 0 : !ocaml.bool loc(#loc8)
+          ocaml.yield %23 : !ocaml.bool loc(#loc8)
+        } loc(#loc8)
         %9 = ocaml.if_then_else %8 : !ocaml.bool -> !ocaml.float then {
-          %23 = ocaml.float_array_get %2[%4] : !ocaml.float_array, !ocaml.int -> !ocaml.float loc(#loc7)
-          ocaml.yield %23 : !ocaml.float loc(#loc7)
+          %23 = ocaml.float_array_get %2[%4] : !ocaml.float_array, !ocaml.int -> !ocaml.float loc(#loc8)
+          ocaml.yield %23 : !ocaml.float loc(#loc8)
         } else {
-          %23 = ocaml.extern_call @caml_array_get(%2, %4) : (!ocaml.float_array, !ocaml.int) -> !ocaml.float loc(#loc7)
-          ocaml.yield %23 : !ocaml.float loc(#loc7)
-        } loc(#loc7)
-        %10 = ocaml.constant 1 : !ocaml.int loc(#loc8)
-        %11 = ocaml.float_array_length %2 : !ocaml.float_array -> !ocaml.int loc(#loc9)
-        %12 = ocaml.constant 0 : !ocaml.int loc(#loc9)
-        %13 = ocaml.cmp "ge" %10, %12 : !ocaml.int -> !ocaml.bool loc(#loc9)
+          %23 = ocaml.extern_call @caml_array_get(%2, %4) : (!ocaml.float_array, !ocaml.int) -> !ocaml.float loc(#loc8)
+          ocaml.yield %23 : !ocaml.float loc(#loc8)
+        } loc(#loc8)
+        %10 = ocaml.constant 1 : !ocaml.int loc(#loc9)
+        %11 = ocaml.float_array_length %2 : !ocaml.float_array -> !ocaml.int loc(#loc10)
+        %12 = ocaml.constant 0 : !ocaml.int loc(#loc10)
+        %13 = ocaml.cmp "ge" %10, %12 : !ocaml.int -> !ocaml.bool loc(#loc10)
         %14 = ocaml.if_then_else %13 : !ocaml.bool -> !ocaml.bool then {
-          %23 = ocaml.cmp "lt" %10, %11 : !ocaml.int -> !ocaml.bool loc(#loc9)
-          ocaml.yield %23 : !ocaml.bool loc(#loc9)
+          %23 = ocaml.cmp "lt" %10, %11 : !ocaml.int -> !ocaml.bool loc(#loc10)
+          ocaml.yield %23 : !ocaml.bool loc(#loc10)
         } else {
-          %23 = ocaml.constant 0 : !ocaml.bool loc(#loc9)
-          ocaml.yield %23 : !ocaml.bool loc(#loc9)
-        } loc(#loc9)
+          %23 = ocaml.constant 0 : !ocaml.bool loc(#loc10)
+          ocaml.yield %23 : !ocaml.bool loc(#loc10)
+        } loc(#loc10)
         %15 = ocaml.if_then_else %14 : !ocaml.bool -> !ocaml.float then {
-          %23 = ocaml.float_array_get %2[%10] : !ocaml.float_array, !ocaml.int -> !ocaml.float loc(#loc9)
-          ocaml.yield %23 : !ocaml.float loc(#loc9)
+          %23 = ocaml.float_array_get %2[%10] : !ocaml.float_array, !ocaml.int -> !ocaml.float loc(#loc10)
+          ocaml.yield %23 : !ocaml.float loc(#loc10)
         } else {
-          %23 = ocaml.extern_call @caml_array_get(%2, %10) : (!ocaml.float_array, !ocaml.int) -> !ocaml.float loc(#loc9)
-          ocaml.yield %23 : !ocaml.float loc(#loc9)
-        } loc(#loc9)
-        %16 = ocaml.constant 1 : !ocaml.int loc(#loc10)
-        %17 = ocaml.binop "+" %9, %15 : !ocaml.float, !ocaml.float -> !ocaml.float loc(#loc11)
-        %18 = ocaml.float_array_length %2 : !ocaml.float_array -> !ocaml.int loc(#loc12)
-        %19 = ocaml.constant 0 : !ocaml.int loc(#loc12)
-        %20 = ocaml.cmp "ge" %16, %19 : !ocaml.int -> !ocaml.bool loc(#loc12)
+          %23 = ocaml.extern_call @caml_array_get(%2, %10) : (!ocaml.float_array, !ocaml.int) -> !ocaml.float loc(#loc10)
+          ocaml.yield %23 : !ocaml.float loc(#loc10)
+        } loc(#loc10)
+        %16 = ocaml.constant 1 : !ocaml.int loc(#loc11)
+        %17 = ocaml.binop "+" %9, %15 : !ocaml.float, !ocaml.float -> !ocaml.float loc(#loc12)
+        %18 = ocaml.float_array_length %2 : !ocaml.float_array -> !ocaml.int loc(#loc13)
+        %19 = ocaml.constant 0 : !ocaml.int loc(#loc13)
+        %20 = ocaml.cmp "ge" %16, %19 : !ocaml.int -> !ocaml.bool loc(#loc13)
         %21 = ocaml.if_then_else %20 : !ocaml.bool -> !ocaml.bool then {
-          %23 = ocaml.cmp "lt" %16, %18 : !ocaml.int -> !ocaml.bool loc(#loc12)
-          ocaml.yield %23 : !ocaml.bool loc(#loc12)
+          %23 = ocaml.cmp "lt" %16, %18 : !ocaml.int -> !ocaml.bool loc(#loc13)
+          ocaml.yield %23 : !ocaml.bool loc(#loc13)
         } else {
-          %23 = ocaml.constant 0 : !ocaml.bool loc(#loc12)
-          ocaml.yield %23 : !ocaml.bool loc(#loc12)
-        } loc(#loc12)
+          %23 = ocaml.constant 0 : !ocaml.bool loc(#loc13)
+          ocaml.yield %23 : !ocaml.bool loc(#loc13)
+        } loc(#loc13)
         %22 = ocaml.if_then_else %21 : !ocaml.bool -> !ocaml.unit then {
-          %23 = ocaml.float_array_set %2[%16] = %17 : !ocaml.float_array, !ocaml.int, !ocaml.float -> !ocaml.unit loc(#loc12)
-          ocaml.yield %23 : !ocaml.unit loc(#loc12)
+          %23 = ocaml.float_array_set %2[%16] = %17 : !ocaml.float_array, !ocaml.int, !ocaml.float -> !ocaml.unit loc(#loc13)
+          ocaml.yield %23 : !ocaml.unit loc(#loc13)
         } else {
-          %23 = ocaml.extern_call @caml_array_set(%2, %16, %17) : (!ocaml.float_array, !ocaml.int, !ocaml.float) -> !ocaml.unit loc(#loc12)
-          ocaml.yield %23 : !ocaml.unit loc(#loc12)
-        } loc(#loc12)
-        ocaml.return %3 : !ocaml.int loc(#loc1)
-      } loc(#loc1)
-      ocaml.extern @caml_array_get {target = "caml_array_get"} : (!ocaml.float_array, !ocaml.int) -> !ocaml.float loc(#loc7)
-      ocaml.extern @caml_array_set {target = "caml_array_set"} : (!ocaml.float_array, !ocaml.int, !ocaml.float) -> !ocaml.unit loc(#loc12)
+          %23 = ocaml.extern_call @caml_array_set(%2, %16, %17) : (!ocaml.float_array, !ocaml.int, !ocaml.float) -> !ocaml.unit loc(#loc13)
+          ocaml.yield %23 : !ocaml.unit loc(#loc13)
+        } loc(#loc13)
+        ocaml.return %3 : !ocaml.int loc(#loc2)
+      } loc(#loc2)
+      ocaml.extern @caml_array_get {target = "caml_array_get"} : (!ocaml.float_array, !ocaml.int) -> !ocaml.float loc(#loc8)
+      ocaml.extern @caml_array_set {target = "caml_array_set"} : (!ocaml.float_array, !ocaml.int, !ocaml.float) -> !ocaml.unit loc(#loc13)
+      ocaml.static_closure "camlFloat_array_get_set_length__test_9_closure" = "camlFloat_array_get_set_length__test_9" loc(#loc1)
     } loc(#loc)
     #loc = loc(unknown)
-    #loc2 = loc("float_array_get_set_length.ml":9:20)
-    #loc3 = loc("float_array_get_set_length.ml":9:25)
-    #loc4 = loc("float_array_get_set_length.ml":9:17)
-    #loc5 = loc("float_array_get_set_length.ml":10:17)
-    #loc6 = loc("float_array_get_set_length.ml":11:35)
-    #loc7 = loc("float_array_get_set_length.ml":11:16)
-    #loc8 = loc("float_array_get_set_length.ml":12:30)
-    #loc9 = loc("float_array_get_set_length.ml":12:16)
-    #loc10 = loc("float_array_get_set_length.ml":13:26)
-    #loc11 = loc("float_array_get_set_length.ml":13:28)
-    #loc12 = loc("float_array_get_set_length.ml":13:7)
+    #loc1 = loc("float_array_get_set_length.ml":8:5)
+    #loc3 = loc("float_array_get_set_length.ml":9:20)
+    #loc4 = loc("float_array_get_set_length.ml":9:25)
+    #loc5 = loc("float_array_get_set_length.ml":9:17)
+    #loc6 = loc("float_array_get_set_length.ml":10:17)
+    #loc7 = loc("float_array_get_set_length.ml":11:35)
+    #loc8 = loc("float_array_get_set_length.ml":11:16)
+    #loc9 = loc("float_array_get_set_length.ml":12:30)
+    #loc10 = loc("float_array_get_set_length.ml":12:16)
+    #loc11 = loc("float_array_get_set_length.ml":13:26)
+    #loc12 = loc("float_array_get_set_length.ml":13:28)
+    #loc13 = loc("float_array_get_set_length.ml":13:7)
     |}];
   verify_std_mlir t;
   [%expect
@@ -847,9 +910,16 @@ let%expect_test "float_array_get_set_length" =
         llvm.return %4 : !llvm.array<2 x ptr>
       }
       llvm.func @camlFloat_array_get_set_length__entry() -> i64 {
-        %0 = llvm.mlir.constant(1 : i64) : i64
-        llvm.return %0 : i64
+        %0 = llvm.mlir.addressof @camlFloat_array_get_set_length__test_9_closure : !llvm.ptr
+        %1 = llvm.mlir.addressof @camlFloat_array_get_set_length : !llvm.ptr
+        %2 = llvm.getelementptr %1[0] : (!llvm.ptr) -> !llvm.ptr, i64
+        %3 = llvm.ptrtoint %0 : !llvm.ptr to i64
+        llvm.call @caml_initialize(%2, %3) : (!llvm.ptr, i64) -> ()
+        %4 = llvm.mlir.constant(1 : i64) : i64
+        %5 = llvm.mlir.constant(1 : i64) : i64
+        llvm.return %5 : i64
       }
+      llvm.func @caml_initialize(!llvm.ptr, i64)
       llvm.func @camlFloat_array_get_set_length__test_9(%arg0: i64) -> i64 {
         %0 = llvm.mlir.addressof @camlFloat_array_get_set_length.1 : !llvm.ptr
         %1 = llvm.getelementptr %0[8] : (!llvm.ptr) -> !llvm.ptr, i8
@@ -1037,6 +1107,33 @@ let%expect_test "float_array_get_set_length" =
       llvm.mlir.global external thread_local @caml_state() {addr_space = 0 : i32} : !llvm.ptr
       llvm.func @caml_c_call(i64, i64, !llvm.ptr, i64) -> i64
       llvm.func @caml_array_set(i64, i64, !llvm.ptr) -> i64
+      llvm.func @camlFloat_array_get_set_length__test_9_abi(%arg0: i64, %arg1: i64, %arg2: i64, %arg3: i64) -> !llvm.struct<(i64, i64, i64)> {
+        %0 = llvm.inttoptr %arg0 : i64 to !llvm.ptr
+        %1 = llvm.getelementptr %0[8] : (!llvm.ptr) -> !llvm.ptr, i8
+        llvm.store %arg1, %1 : i64, !llvm.ptr
+        %2 = llvm.call @camlFloat_array_get_set_length__test_9(%arg2) : (i64) -> i64
+        %3 = llvm.load %1 : !llvm.ptr -> i64
+        %4 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
+        %5 = llvm.insertvalue %arg0, %4[0] : !llvm.struct<(i64, i64, i64)>
+        %6 = llvm.insertvalue %3, %5[1] : !llvm.struct<(i64, i64, i64)>
+        %7 = llvm.insertvalue %2, %6[2] : !llvm.struct<(i64, i64, i64)>
+        llvm.return %7 : !llvm.struct<(i64, i64, i64)>
+      }
+      llvm.mlir.global external @camlFloat_array_get_set_length__test_9_closure_block() {addr_space = 0 : i32} : !llvm.struct<(i64, ptr, i64)> {
+        %0 = llvm.mlir.addressof @camlFloat_array_get_set_length__test_9_abi : !llvm.ptr
+        %1 = llvm.mlir.constant(108086391056891909 : i64) : i64
+        %2 = llvm.mlir.constant(3063 : i64) : i64
+        %3 = llvm.mlir.undef : !llvm.struct<(i64, ptr, i64)>
+        %4 = llvm.insertvalue %2, %3[0] : !llvm.struct<(i64, ptr, i64)>
+        %5 = llvm.insertvalue %0, %4[1] : !llvm.struct<(i64, ptr, i64)>
+        %6 = llvm.insertvalue %1, %5[2] : !llvm.struct<(i64, ptr, i64)>
+        llvm.return %6 : !llvm.struct<(i64, ptr, i64)>
+      }
+      llvm.mlir.alias external @camlFloat_array_get_set_length__test_9_closure : i64 {
+        %0 = llvm.mlir.addressof @camlFloat_array_get_set_length__test_9_closure_block : !llvm.ptr
+        %1 = llvm.getelementptr %0[1] : (!llvm.ptr) -> !llvm.ptr, i64
+        llvm.return %1 : !llvm.ptr
+      }
       llvm.mlir.global external @camlFloat_array_get_set_length__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlFloat_array_get_set_length__data_end(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlFloat_array_get_set_length__code_begin(0 : i64) {addr_space = 0 : i32} : i64
@@ -1054,16 +1151,21 @@ let%expect_test "float_array_get_set_length" =
     @camlFloat_array_get_set_length.1 = constant [16 x i8] c"\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\F8?"
     @camlFloat_array_get_set_length.2 = constant [16 x i8] c"\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\04@"
     @caml_state = external thread_local global ptr
+    @camlFloat_array_get_set_length__test_9_closure_block = global { i64, ptr, i64 } { i64 3063, ptr @camlFloat_array_get_set_length__test_9_abi, i64 108086391056891909 }
     @camlFloat_array_get_set_length__data_begin = global i64 0
     @camlFloat_array_get_set_length__data_end = global i64 0
     @camlFloat_array_get_set_length__code_begin = global i64 0
     @camlFloat_array_get_set_length__code_end = global i64 0
 
     @camlFloat_array_get_set_length = alias i64, getelementptr inbounds nuw (i8, ptr @camlFloat_array_get_set_length__mlir_block, i64 8)
+    @camlFloat_array_get_set_length__test_9_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlFloat_array_get_set_length__test_9_closure_block, i64 8)
 
     define i64 @camlFloat_array_get_set_length__entry() {
+      call void @caml_initialize(ptr @camlFloat_array_get_set_length, i64 ptrtoint (ptr @camlFloat_array_get_set_length__test_9_closure to i64))
       ret i64 1
     }
+
+    declare void @caml_initialize(ptr, i64)
 
     define i64 @camlFloat_array_get_set_length__test_9(i64 %0) {
       %2 = call ptr @caml_alloc(i64 2, i32 254)
@@ -1209,6 +1311,18 @@ let%expect_test "float_array_get_set_length" =
     declare cc129 i64 @caml_c_call(i64, i64, ptr, i64)
 
     declare i64 @caml_array_set(i64, i64, ptr)
+
+    define ocamlcc { i64, i64, i64 } @camlFloat_array_get_set_length__test_9_abi(i64 %0, i64 %1, i64 %2, i64 %3) {
+      %5 = inttoptr i64 %0 to ptr
+      %6 = getelementptr i8, ptr %5, i32 8
+      store i64 %1, ptr %6, align 4
+      %7 = call i64 @camlFloat_array_get_set_length__test_9(i64 %2)
+      %8 = load i64, ptr %6, align 4
+      %9 = insertvalue { i64, i64, i64 } undef, i64 %0, 0
+      %10 = insertvalue { i64, i64, i64 } %9, i64 %8, 1
+      %11 = insertvalue { i64, i64, i64 } %10, i64 %7, 2
+      ret { i64, i64, i64 } %11
+    }
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}

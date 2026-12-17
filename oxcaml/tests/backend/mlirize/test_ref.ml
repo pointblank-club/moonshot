@@ -20,27 +20,33 @@ let%expect_test "ref_basic_ir" =
   verify_mlir t;
   [%expect
     {|
-    #loc1 = loc("ref_basic_ir.ml":8:7)
+    #loc2 = loc("ref_basic_ir.ml":8:7)
     ocaml.module @Ref_basic_ir {
       ocaml.module_block "camlRef_basic_ir"(1), "camlRef_basic_ir__mlir_private"(0) loc(#loc)
       ocaml.entry {
+        %0 = ocaml.closure_symbol "camlRef_basic_ir__test_10_closure" : !ocaml.closure loc(#loc1)
+        %1 = ocaml.coerce %0 : !ocaml.closure -> !ocaml.value loc(#loc1)
+        %2 = ocaml.global "camlRef_basic_ir" : !ocaml.value loc(#loc1)
+        %3 = ocaml.block_set %2[0] = %1 {initialize} : !ocaml.value, !ocaml.value -> !ocaml.unit loc(#loc1)
       } loc(#loc)
       ocaml.function @test("camlRef_basic_ir__test_10") : (!ocaml.unit) -> !ocaml.int {
       ^bb0(%arg0: !ocaml.unit loc("ref_basic_ir.ml":8:7)):
-        %0 = ocaml.constant 10 : !ocaml.int loc(#loc2)
-        %1 = ocaml.alloc_record(%0) : (!ocaml.int) -> !ocaml.record loc(#loc3)
-        %2 = ocaml.record_get %1[0] : !ocaml.record -> !ocaml.int loc(#loc4)
-        %3 = ocaml.record_set %1[0] = %2 : !ocaml.record, !ocaml.int -> !ocaml.unit loc(#loc5)
-        %4 = ocaml.record_get %1[0] : !ocaml.record -> !ocaml.int loc(#loc6)
-        ocaml.return %4 : !ocaml.int loc(#loc1)
-      } loc(#loc1)
+        %0 = ocaml.constant 10 : !ocaml.int loc(#loc3)
+        %1 = ocaml.alloc_record(%0) : (!ocaml.int) -> !ocaml.record loc(#loc4)
+        %2 = ocaml.record_get %1[0] : !ocaml.record -> !ocaml.int loc(#loc5)
+        %3 = ocaml.record_set %1[0] = %2 : !ocaml.record, !ocaml.int -> !ocaml.unit loc(#loc6)
+        %4 = ocaml.record_get %1[0] : !ocaml.record -> !ocaml.int loc(#loc7)
+        ocaml.return %4 : !ocaml.int loc(#loc2)
+      } loc(#loc2)
+      ocaml.static_closure "camlRef_basic_ir__test_10_closure" = "camlRef_basic_ir__test_10" loc(#loc1)
     } loc(#loc)
     #loc = loc(unknown)
-    #loc2 = loc("ref_basic_ir.ml":8:19)
-    #loc3 = loc("ref_basic_ir.ml":8:15)
-    #loc4 = loc("ref_basic_ir.ml":9:15)
-    #loc5 = loc("ref_basic_ir.ml":10:7)
-    #loc6 = loc("ref_basic_ir.ml":11:7)
+    #loc1 = loc("ref_basic_ir.ml":7:5)
+    #loc3 = loc("ref_basic_ir.ml":8:19)
+    #loc4 = loc("ref_basic_ir.ml":8:15)
+    #loc5 = loc("ref_basic_ir.ml":9:15)
+    #loc6 = loc("ref_basic_ir.ml":10:7)
+    #loc7 = loc("ref_basic_ir.ml":11:7)
     |}];
   verify_llvm t;
   [%expect
@@ -50,16 +56,21 @@ let%expect_test "ref_basic_ir" =
 
     @camlRef_basic_ir__mlir_block = global [2 x i64] [i64 1792, i64 1]
     @camlRef_basic_ir__gc_roots = global [2 x ptr] [ptr @camlRef_basic_ir, ptr null]
+    @camlRef_basic_ir__test_10_closure_block = global { i64, ptr, i64 } { i64 3063, ptr @camlRef_basic_ir__test_10_abi, i64 108086391056891909 }
     @camlRef_basic_ir__data_begin = global i64 0
     @camlRef_basic_ir__data_end = global i64 0
     @camlRef_basic_ir__code_begin = global i64 0
     @camlRef_basic_ir__code_end = global i64 0
 
     @camlRef_basic_ir = alias i64, getelementptr inbounds nuw (i8, ptr @camlRef_basic_ir__mlir_block, i64 8)
+    @camlRef_basic_ir__test_10_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlRef_basic_ir__test_10_closure_block, i64 8)
 
     define i64 @camlRef_basic_ir__entry() {
+      call void @caml_initialize(ptr @camlRef_basic_ir, i64 ptrtoint (ptr @camlRef_basic_ir__test_10_closure to i64))
       ret i64 1
     }
+
+    declare void @caml_initialize(ptr, i64)
 
     define i64 @camlRef_basic_ir__test_10(i64 %0) {
       %2 = call ptr @caml_alloc(i64 1, i32 0)
@@ -75,6 +86,18 @@ let%expect_test "ref_basic_ir" =
     }
 
     declare ptr @caml_alloc(i64, i32)
+
+    define ocamlcc { i64, i64, i64 } @camlRef_basic_ir__test_10_abi(i64 %0, i64 %1, i64 %2, i64 %3) {
+      %5 = inttoptr i64 %0 to ptr
+      %6 = getelementptr i8, ptr %5, i32 8
+      store i64 %1, ptr %6, align 4
+      %7 = call i64 @camlRef_basic_ir__test_10(i64 %2)
+      %8 = load i64, ptr %6, align 4
+      %9 = insertvalue { i64, i64, i64 } undef, i64 %0, 0
+      %10 = insertvalue { i64, i64, i64 } %9, i64 %8, 1
+      %11 = insertvalue { i64, i64, i64 } %10, i64 %7, 2
+      ret { i64, i64, i64 } %11
+    }
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}

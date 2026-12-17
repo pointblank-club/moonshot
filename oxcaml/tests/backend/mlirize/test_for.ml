@@ -16,27 +16,33 @@ let%expect_test "for_upto_ir" =
   verify_mlir t;
   [%expect
     {|
-    #loc1 = loc("for_upto_ir.ml":5:7)
+    #loc2 = loc("for_upto_ir.ml":5:7)
     ocaml.module @For_upto_ir {
       ocaml.module_block "camlFor_upto_ir"(1), "camlFor_upto_ir__mlir_private"(0) loc(#loc)
       ocaml.entry {
+        %0 = ocaml.closure_symbol "camlFor_upto_ir__test_5_closure" : !ocaml.closure loc(#loc1)
+        %1 = ocaml.coerce %0 : !ocaml.closure -> !ocaml.value loc(#loc1)
+        %2 = ocaml.global "camlFor_upto_ir" : !ocaml.value loc(#loc1)
+        %3 = ocaml.block_set %2[0] = %1 {initialize} : !ocaml.value, !ocaml.value -> !ocaml.unit loc(#loc1)
       } loc(#loc)
       ocaml.function @test("camlFor_upto_ir__test_5") : (!ocaml.unit) -> !ocaml.unit {
       ^bb0(%arg0: !ocaml.unit loc("for_upto_ir.ml":5:7)):
-        %0 = ocaml.constant 3 : !ocaml.int loc(#loc2)
-        %1 = ocaml.constant 0 : !ocaml.int loc(#loc3)
+        %0 = ocaml.constant 3 : !ocaml.int loc(#loc3)
+        %1 = ocaml.constant 0 : !ocaml.int loc(#loc4)
         %2 = ocaml.for %1 to %0 dir "upto" : !ocaml.int, !ocaml.int -> !ocaml.unit {
         ^bb0(%arg1: !ocaml.int loc("for_upto_ir.ml":5:7)):
-          %3 = ocaml.extern_call @print_int(%arg1) : (!ocaml.int) -> !ocaml.unit loc(#loc4)
-        } loc(#loc1)
-        ocaml.return %2 : !ocaml.unit loc(#loc1)
-      } loc(#loc1)
-      ocaml.extern @print_int {target = "print_int"} : (!ocaml.int) -> !ocaml.unit loc(#loc4)
+          %3 = ocaml.extern_call @print_int(%arg1) : (!ocaml.int) -> !ocaml.unit loc(#loc5)
+        } loc(#loc2)
+        ocaml.return %2 : !ocaml.unit loc(#loc2)
+      } loc(#loc2)
+      ocaml.extern @print_int {target = "print_int"} : (!ocaml.int) -> !ocaml.unit loc(#loc5)
+      ocaml.static_closure "camlFor_upto_ir__test_5_closure" = "camlFor_upto_ir__test_5" loc(#loc1)
     } loc(#loc)
     #loc = loc(unknown)
-    #loc2 = loc("for_upto_ir.ml":5:20)
-    #loc3 = loc("for_upto_ir.ml":5:15)
-    #loc4 = loc("for_upto_ir.ml":6:9)
+    #loc1 = loc("for_upto_ir.ml":4:5)
+    #loc3 = loc("for_upto_ir.ml":5:20)
+    #loc4 = loc("for_upto_ir.ml":5:15)
+    #loc5 = loc("for_upto_ir.ml":6:9)
     |}];
   verify_llvm t;
   [%expect
@@ -47,16 +53,21 @@ let%expect_test "for_upto_ir" =
     @camlFor_upto_ir__mlir_block = global [2 x i64] [i64 1792, i64 1]
     @camlFor_upto_ir__gc_roots = global [2 x ptr] [ptr @camlFor_upto_ir, ptr null]
     @caml_state = external thread_local global ptr
+    @camlFor_upto_ir__test_5_closure_block = global { i64, ptr, i64 } { i64 3063, ptr @camlFor_upto_ir__test_5_abi, i64 108086391056891909 }
     @camlFor_upto_ir__data_begin = global i64 0
     @camlFor_upto_ir__data_end = global i64 0
     @camlFor_upto_ir__code_begin = global i64 0
     @camlFor_upto_ir__code_end = global i64 0
 
     @camlFor_upto_ir = alias i64, getelementptr inbounds nuw (i8, ptr @camlFor_upto_ir__mlir_block, i64 8)
+    @camlFor_upto_ir__test_5_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlFor_upto_ir__test_5_closure_block, i64 8)
 
     define i64 @camlFor_upto_ir__entry() {
+      call void @caml_initialize(ptr @camlFor_upto_ir, i64 ptrtoint (ptr @camlFor_upto_ir__test_5_closure to i64))
       ret i64 1
     }
+
+    declare void @caml_initialize(ptr, i64)
 
     define i64 @camlFor_upto_ir__test_5(i64 %0) {
       br i1 true, label %2, label %13
@@ -83,6 +94,18 @@ let%expect_test "for_upto_ir" =
     declare i64 @print_int(i64)
 
     declare cc129 i64 @caml_c_call(i64, i64, ptr, i64)
+
+    define ocamlcc { i64, i64, i64 } @camlFor_upto_ir__test_5_abi(i64 %0, i64 %1, i64 %2, i64 %3) {
+      %5 = inttoptr i64 %0 to ptr
+      %6 = getelementptr i8, ptr %5, i32 8
+      store i64 %1, ptr %6, align 4
+      %7 = call i64 @camlFor_upto_ir__test_5(i64 %2)
+      %8 = load i64, ptr %6, align 4
+      %9 = insertvalue { i64, i64, i64 } undef, i64 %0, 0
+      %10 = insertvalue { i64, i64, i64 } %9, i64 %8, 1
+      %11 = insertvalue { i64, i64, i64 } %10, i64 %7, 2
+      ret { i64, i64, i64 } %11
+    }
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}

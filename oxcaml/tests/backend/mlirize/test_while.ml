@@ -23,40 +23,46 @@ let%expect_test "while_ir" =
   verify_mlir t;
   [%expect
     {|
-    #loc1 = loc("while_ir.ml":10:7)
+    #loc2 = loc("while_ir.ml":10:7)
     ocaml.module @While_ir {
       ocaml.module_block "camlWhile_ir"(1), "camlWhile_ir__mlir_private"(0) loc(#loc)
       ocaml.entry {
+        %0 = ocaml.closure_symbol "camlWhile_ir__test_12_closure" : !ocaml.closure loc(#loc1)
+        %1 = ocaml.coerce %0 : !ocaml.closure -> !ocaml.value loc(#loc1)
+        %2 = ocaml.global "camlWhile_ir" : !ocaml.value loc(#loc1)
+        %3 = ocaml.block_set %2[0] = %1 {initialize} : !ocaml.value, !ocaml.value -> !ocaml.unit loc(#loc1)
       } loc(#loc)
       ocaml.function @test("camlWhile_ir__test_12") : (!ocaml.unit) -> !ocaml.int {
       ^bb0(%arg0: !ocaml.unit loc("while_ir.ml":10:7)):
-        %0 = ocaml.constant 0 : !ocaml.int loc(#loc2)
-        %1 = ocaml.alloc_record(%0) : (!ocaml.int) -> !ocaml.record loc(#loc3)
+        %0 = ocaml.constant 0 : !ocaml.int loc(#loc3)
+        %1 = ocaml.alloc_record(%0) : (!ocaml.int) -> !ocaml.record loc(#loc4)
         %2 = ocaml.while : !ocaml.unit cond {
-          %4 = ocaml.record_get %1[0] : !ocaml.record -> !ocaml.int loc(#loc5)
-          %5 = ocaml.constant 3 : !ocaml.int loc(#loc6)
-          %6 = ocaml.cmp "lt" %4, %5 : !ocaml.int -> !ocaml.bool loc(#loc5)
-          ocaml.yield %6 : !ocaml.bool loc(#loc4)
+          %4 = ocaml.record_get %1[0] : !ocaml.record -> !ocaml.int loc(#loc6)
+          %5 = ocaml.constant 3 : !ocaml.int loc(#loc7)
+          %6 = ocaml.cmp "lt" %4, %5 : !ocaml.int -> !ocaml.bool loc(#loc6)
+          ocaml.yield %6 : !ocaml.bool loc(#loc5)
         } do {
-          %4 = ocaml.record_get %1[0] : !ocaml.record -> !ocaml.int loc(#loc7)
-          %5 = ocaml.constant 1 : !ocaml.int loc(#loc8)
-          %6 = ocaml.binop "+" %4, %5 : !ocaml.int, !ocaml.int -> !ocaml.int loc(#loc7)
-          %7 = ocaml.record_set %1[0] = %6 : !ocaml.record, !ocaml.int -> !ocaml.unit loc(#loc9)
-        } loc(#loc4)
-        %3 = ocaml.record_get %1[0] : !ocaml.record -> !ocaml.int loc(#loc10)
-        ocaml.return %3 : !ocaml.int loc(#loc1)
-      } loc(#loc1)
+          %4 = ocaml.record_get %1[0] : !ocaml.record -> !ocaml.int loc(#loc8)
+          %5 = ocaml.constant 1 : !ocaml.int loc(#loc9)
+          %6 = ocaml.binop "+" %4, %5 : !ocaml.int, !ocaml.int -> !ocaml.int loc(#loc8)
+          %7 = ocaml.record_set %1[0] = %6 : !ocaml.record, !ocaml.int -> !ocaml.unit loc(#loc10)
+        } loc(#loc5)
+        %3 = ocaml.record_get %1[0] : !ocaml.record -> !ocaml.int loc(#loc11)
+        ocaml.return %3 : !ocaml.int loc(#loc2)
+      } loc(#loc2)
+      ocaml.static_closure "camlWhile_ir__test_12_closure" = "camlWhile_ir__test_12" loc(#loc1)
     } loc(#loc)
     #loc = loc(unknown)
-    #loc2 = loc("while_ir.ml":10:19)
-    #loc3 = loc("while_ir.ml":10:15)
-    #loc4 = loc("while_ir.ml":11:7)
-    #loc5 = loc("while_ir.ml":11:13)
-    #loc6 = loc("while_ir.ml":11:18)
-    #loc7 = loc("while_ir.ml":12:14)
-    #loc8 = loc("while_ir.ml":12:19)
-    #loc9 = loc("while_ir.ml":12:9)
-    #loc10 = loc("while_ir.ml":14:7)
+    #loc1 = loc("while_ir.ml":9:5)
+    #loc3 = loc("while_ir.ml":10:19)
+    #loc4 = loc("while_ir.ml":10:15)
+    #loc5 = loc("while_ir.ml":11:7)
+    #loc6 = loc("while_ir.ml":11:13)
+    #loc7 = loc("while_ir.ml":11:18)
+    #loc8 = loc("while_ir.ml":12:14)
+    #loc9 = loc("while_ir.ml":12:19)
+    #loc10 = loc("while_ir.ml":12:9)
+    #loc11 = loc("while_ir.ml":14:7)
     |}];
   verify_llvm t;
   [%expect
@@ -66,16 +72,21 @@ let%expect_test "while_ir" =
 
     @camlWhile_ir__mlir_block = global [2 x i64] [i64 1792, i64 1]
     @camlWhile_ir__gc_roots = global [2 x ptr] [ptr @camlWhile_ir, ptr null]
+    @camlWhile_ir__test_12_closure_block = global { i64, ptr, i64 } { i64 3063, ptr @camlWhile_ir__test_12_abi, i64 108086391056891909 }
     @camlWhile_ir__data_begin = global i64 0
     @camlWhile_ir__data_end = global i64 0
     @camlWhile_ir__code_begin = global i64 0
     @camlWhile_ir__code_end = global i64 0
 
     @camlWhile_ir = alias i64, getelementptr inbounds nuw (i8, ptr @camlWhile_ir__mlir_block, i64 8)
+    @camlWhile_ir__test_12_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlWhile_ir__test_12_closure_block, i64 8)
 
     define i64 @camlWhile_ir__entry() {
+      call void @caml_initialize(ptr @camlWhile_ir, i64 ptrtoint (ptr @camlWhile_ir__test_12_closure to i64))
       ret i64 1
     }
+
+    declare void @caml_initialize(ptr, i64)
 
     define i64 @camlWhile_ir__test_12(i64 %0) {
       %2 = call ptr @caml_alloc(i64 1, i32 0)
@@ -107,6 +118,18 @@ let%expect_test "while_ir" =
     }
 
     declare ptr @caml_alloc(i64, i32)
+
+    define ocamlcc { i64, i64, i64 } @camlWhile_ir__test_12_abi(i64 %0, i64 %1, i64 %2, i64 %3) {
+      %5 = inttoptr i64 %0 to ptr
+      %6 = getelementptr i8, ptr %5, i32 8
+      store i64 %1, ptr %6, align 4
+      %7 = call i64 @camlWhile_ir__test_12(i64 %2)
+      %8 = load i64, ptr %6, align 4
+      %9 = insertvalue { i64, i64, i64 } undef, i64 %0, 0
+      %10 = insertvalue { i64, i64, i64 } %9, i64 %8, 1
+      %11 = insertvalue { i64, i64, i64 } %10, i64 %7, 2
+      ret { i64, i64, i64 } %11
+    }
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}

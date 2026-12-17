@@ -18,6 +18,7 @@ let pattern_table :
       Lower_blocks.patterns;
       Lower_data.patterns;
       Lower_calls.patterns;
+      Lower_closures.patterns;
       Lower_control_flow.patterns ];
   tbl
 
@@ -49,4 +50,4 @@ let lower_module ~module_name ocaml_mod =
   collect_module_metadata state ocaml_mod;
   let ctx = { state; builder; lower_region } in
   ignore (apply_pattern ctx Value_map.empty ocaml_mod : Value.t Value_map.t);
-  std_mod
+  std_mod, state.calling_conventions

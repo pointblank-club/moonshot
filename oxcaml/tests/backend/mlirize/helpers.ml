@@ -120,23 +120,10 @@ let test_compile ~name ~code =
 let test_compile_stdlib ~name ~code =
   test_compile_impl ~cleanup:true ~stdlib:true ~name ~code
 
-let test_compile_and_run ~name ~code =
-  let t = test_compile_impl ~cleanup:false ~stdlib:false ~name ~code in
-  let prefix = name in
-  let main_c = prefix ^ "_main.c" in
-  let entry_sym = "caml" ^ String.capitalize_ascii prefix ^ "__entry" in
-  let oc = open_out main_c in
-  Printf.fprintf oc
-    "extern long %s(void);\nint main(void) {\n  %s();\n  return 0;\n}\n"
-    entry_sym entry_sym;
-  close_out oc;
-  let ocamllib = find_ocamllib () in
-  let bin_cmd =
-    Printf.sprintf
-      "gcc -I%s -o %s.exe %s.o helpers.c %s > %s.build_bin.stdout 2>&1" ocamllib
-      prefix prefix main_c prefix
+let link_and_run t ~prefix ~link_cmd =
+  let bin_exit =
+    Sys.command (Printf.sprintf "%s > %s.build_bin.stdout 2>&1" link_cmd prefix)
   in
-  let bin_exit = Sys.command bin_cmd in
   let run_stdout =
     if bin_exit <> 0
     then
@@ -165,6 +152,30 @@ let test_compile_and_run ~name ~code =
   (* Cleanup *)
   clean_temp_files prefix;
   { t with run_stdout }
+
+let test_compile_and_run ~name ~code =
+  let t = test_compile_impl ~cleanup:false ~stdlib:false ~name ~code in
+  let prefix = name in
+  let main_c = prefix ^ "_main.c" in
+  let entry_sym = "caml" ^ String.capitalize_ascii prefix ^ "__entry" in
+  let oc = open_out main_c in
+  Printf.fprintf oc
+    "extern long %s(void);\nint main(void) {\n  %s();\n  return 0;\n}\n"
+    entry_sym entry_sym;
+  close_out oc;
+  let ocamllib = find_ocamllib () in
+  link_and_run t ~prefix
+    ~link_cmd:
+      (Printf.sprintf "gcc -I%s -o %s.exe %s.o helpers.c %s" ocamllib prefix
+         prefix main_c)
+
+(* Links against the real runtime and standard library, so that the program can
+   call natively compiled code and be called back. *)
+let test_compile_and_run_stdlib ~name ~code =
+  let t = test_compile_impl ~cleanup:false ~stdlib:true ~name ~code in
+  link_and_run t ~prefix:name
+    ~link_cmd:
+      (Printf.sprintf "%s %s.cmx -o %s.exe" (find_ocamlopt ()) name name)
 
 let verify_build_stdout t =
   if t.exit_status <> 0

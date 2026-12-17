@@ -114,6 +114,71 @@ def CallOp : OCaml_Op<"call"> {
       "(`[` $module_name^ `]`)? $function_name `(` $mangled_name `)` `(` $args `)` attr-dict `:` functional-type($args, results)";
 }
 
+def ClosuresOp : OCaml_Op<"closures"> {
+  let summary = "Allocates a set of closures sharing one environment";
+  let description = [{
+    Allocates one heap block with `Closure_tag` holding a slot per function
+    of `functions` (mangled names of `ocaml.function`s whose last parameter
+    is the closure), followed by the captured `env` values. The layout is the
+    native one: a slot is `code, closinfo` for arity 1 and
+    `caml_curryN, closinfo, code` otherwise, slots after the first are
+    preceded by an `Infix_tag` header. Each result points at its slot.
+  }];
+  let arguments = (ins StrArrayAttr:$functions,
+                       Variadic<Ocaml_Type>:$env);
+  let results = (outs Variadic<ClosureType>:$closures);
+  let assemblyFormat =
+      "$functions `(` $env `)` attr-dict `:` functional-type($env, results)";
+}
+
+def StaticClosureOp : OCaml_Op<"static_closure"> {
+  let summary = "A statically allocated closure for a closed function";
+  let description = [{
+    Emits the closure of `function` (the mangled name of an `ocaml.function`
+    that takes no closure parameter) as static data labelled `symbol`.
+  }];
+  let arguments = (ins StrAttr:$symbol, StrAttr:$function);
+  let assemblyFormat = "$symbol `=` $function attr-dict";
+}
+
+def ClosureSymbolOp : OCaml_Op<"closure_symbol", [Pure]> {
+  let summary = "The address of a statically allocated closure";
+  let arguments = (ins StrAttr:$symbol);
+  let results = (outs ClosureType:$result);
+  let assemblyFormat = "$symbol attr-dict `:` type($result)";
+}
+
+def ClosureFieldOp : OCaml_Op<"closure_field", [Pure]> {
+  let summary = "Reads a captured value, by word index from the closure slot";
+  let arguments = (ins ClosureType:$closure, I64Attr:$index);
+  let results = (outs Ocaml_Type:$result);
+  let assemblyFormat =
+      "$closure `[` $index `]` attr-dict `:` type($closure) `->` "
+      "type($result)";
+}
+
+def ClosureOffsetOp : OCaml_Op<"closure_offset", [Pure]> {
+  let summary = "Moves from one closure slot to a sibling slot, in words";
+  let arguments = (ins ClosureType:$closure, I64Attr:$offset);
+  let results = (outs ClosureType:$result);
+  let assemblyFormat =
+      "$closure `[` $offset `]` attr-dict `:` type($closure) `->` "
+      "type($result)";
+}
+
+def ApplyOp : OCaml_Op<"apply"> {
+  let summary = "Applies a closure of unknown arity to arguments";
+  let description = [{
+    Generic application with native semantics: partial application and
+    over-application are resolved at run time by `caml_applyN`.
+  }];
+  let arguments = (ins ClosureType:$callee, Variadic<Ocaml_Type>:$args);
+  let results = (outs Ocaml_Type:$result);
+  let assemblyFormat =
+      "$callee `(` $args `)` attr-dict `:` type($callee) `,` "
+      "functional-type($args, results)";
+}
+
 def BinOpKind : I64EnumAttr<"BinOpKind", "OCaml binary operator", [
   I64EnumAttrCase<"Add", 0, "+">,
   I64EnumAttrCase<"Sub", 1, "-">,

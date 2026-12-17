@@ -34,6 +34,7 @@
   lower_blocks
   lower_data
   lower_calls
+  lower_closures
   lower_control_flow
   lower_to_llvm
   mlir)

@@ -51,6 +51,8 @@ let array_type ctx = Omlir.Type.parse ctx "!ocaml.array"
 
 let bool_type ctx = Omlir.Type.parse ctx "!ocaml.bool"
 
+let closure_type ctx = Omlir.Type.parse ctx "!ocaml.closure"
+
 let float_array_type ctx = Omlir.Type.parse ctx "!ocaml.float_array"
 
 let float_type ctx = Omlir.Type.parse ctx "!ocaml.float"
@@ -98,7 +100,6 @@ module Alloc_block_op = struct
     Omlir.Operation.get_result (create builder ~tag ~fields loc) 0
 end
 
-
 module Alloc_float_array_op = struct
   let create builder ~elements loc =
     let ctx = Omlir.Builders.OpBuilder.get_context builder in
@@ -139,6 +140,19 @@ module And_op = struct
 
   let create_value builder ~lhs ~rhs loc =
     Omlir.Operation.get_result (create builder ~lhs ~rhs loc) 0
+end
+
+module Apply_op = struct
+  let create builder ~callee ~args ~result_type loc =
+    let attrs = [] in
+    let operands = List.concat [[callee]; args] in
+    let results = List.concat [[result_type]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.apply" loc
+
+  let create_value builder ~callee ~args ~result_type loc =
+    Omlir.Operation.get_result (create builder ~callee ~args ~result_type loc) 0
 end
 
 module Array_get_op = struct
@@ -217,9 +231,7 @@ module Block_get_op = struct
       ~regions "ocaml.block_get" loc
 
   let create_value builder ~index ~block ~result_type loc =
-    Omlir.Operation.get_result
-      (create builder ~index ~block ~result_type loc)
-      0
+    Omlir.Operation.get_result (create builder ~index ~block ~result_type loc) 0
 end
 
 module Block_set_op = struct
@@ -277,6 +289,80 @@ module Call_op = struct
       (create builder ?module_name ~function_name ~mangled_name ~args
          ~result_type loc)
       0
+end
+
+module Closure_field_op = struct
+  let create builder ~index ~closure ~result_type loc =
+    let attrs =
+      List.filter_map Fun.id
+        [ Some
+            (Omlir.Builders.OpBuilder.get_named_attr builder "index"
+               (Omlir.Builders.OpBuilder.get_i64_integer_attr builder index)) ]
+    in
+    let operands = List.concat [[closure]] in
+    let results = List.concat [[result_type]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.closure_field" loc
+
+  let create_value builder ~index ~closure ~result_type loc =
+    Omlir.Operation.get_result
+      (create builder ~index ~closure ~result_type loc)
+      0
+end
+
+module Closure_offset_op = struct
+  let create builder ~offset ~closure loc =
+    let ctx = Omlir.Builders.OpBuilder.get_context builder in
+    let attrs =
+      List.filter_map Fun.id
+        [ Some
+            (Omlir.Builders.OpBuilder.get_named_attr builder "offset"
+               (Omlir.Builders.OpBuilder.get_i64_integer_attr builder offset))
+        ]
+    in
+    let operands = List.concat [[closure]] in
+    let results = List.concat [[closure_type ctx]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.closure_offset" loc
+
+  let create_value builder ~offset ~closure loc =
+    Omlir.Operation.get_result (create builder ~offset ~closure loc) 0
+end
+
+module Closure_symbol_op = struct
+  let create builder ~symbol loc =
+    let ctx = Omlir.Builders.OpBuilder.get_context builder in
+    let attrs =
+      List.filter_map Fun.id
+        [ Some
+            (Omlir.Builders.OpBuilder.get_named_attr builder "symbol"
+               (Omlir.Builders.OpBuilder.get_string_attr builder symbol)) ]
+    in
+    let operands = [] in
+    let results = List.concat [[closure_type ctx]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.closure_symbol" loc
+
+  let create_value builder ~symbol loc =
+    Omlir.Operation.get_result (create builder ~symbol loc) 0
+end
+
+module Closures_op = struct
+  let create builder ~functions ~env ~result_type loc =
+    let attrs =
+      List.filter_map Fun.id
+        [ Some
+            (Omlir.Builders.OpBuilder.get_named_attr builder "functions"
+               functions) ]
+    in
+    let operands = List.concat [env] in
+    let results = List.concat [result_type] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.closures" loc
 end
 
 module Cmp_op = struct
@@ -536,8 +622,7 @@ module Module_block_op = struct
                (Omlir.Builders.OpBuilder.get_i64_integer_attr builder fields));
           Some
             (Omlir.Builders.OpBuilder.get_named_attr builder "private_symbol"
-               (Omlir.Builders.OpBuilder.get_string_attr builder
-                  private_symbol));
+               (Omlir.Builders.OpBuilder.get_string_attr builder private_symbol));
           Some
             (Omlir.Builders.OpBuilder.get_named_attr builder "private_fields"
                (Omlir.Builders.OpBuilder.get_i64_integer_attr builder
@@ -642,6 +727,24 @@ module Return_op = struct
     let regions = [] in
     Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
       ~regions "ocaml.return" loc
+end
+
+module Static_closure_op = struct
+  let create builder ~symbol ~function_ loc =
+    let attrs =
+      List.filter_map Fun.id
+        [ Some
+            (Omlir.Builders.OpBuilder.get_named_attr builder "symbol"
+               (Omlir.Builders.OpBuilder.get_string_attr builder symbol));
+          Some
+            (Omlir.Builders.OpBuilder.get_named_attr builder "function"
+               (Omlir.Builders.OpBuilder.get_string_attr builder function_)) ]
+    in
+    let operands = [] in
+    let results = [] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.static_closure" loc
 end
 
 module While_op = struct
