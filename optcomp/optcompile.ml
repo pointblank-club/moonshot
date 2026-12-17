@@ -196,9 +196,14 @@ module Make (Backend : Optcomp_intf.Backend) : S = struct
             Unit_info.Artifact.filename
               (Unit_info.artifact info.target ~extension:Backend.ext_flambda_obj)
           in
+          let field_count =
+            List.length
+              (List.filter Includemod.is_runtime_component
+                 impl.Typedtree.signature)
+          in
           let main_module_block_format =
             Lambda.Mb_struct
-              { mb_repr = Lambda.Module_value_only { field_count = 0 } }
+              { mb_repr = Lambda.Module_value_only { field_count } }
           in
           Compilenv.save_unit_info cmx_filename ~main_module_block_format
             ~arg_descr:None

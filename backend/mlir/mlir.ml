@@ -17,7 +17,20 @@ let ocaml_array_type = Ocaml_ops.array_type
 
 let ocaml_float_array_type = Ocaml_ops.float_array_type
 
-let ocaml_i64_type ctx = Type.i64 ctx
+let ocaml_record_type = Ocaml_ops.record_type
+
+let ocaml_value_type = Ocaml_ops.value_type
+
+type st =
+  { builder : OpBuilder.t;
+    module_block : Operation.Block.t;
+    created_externs : StringSet.t ref;
+    module_name : string
+  }
+
+let unsupported ~loc fmt = Ocaml_location.raise_errorf ~loc fmt
+
+exception Unsupported_type of Types.type_expr
 
 let file_line_col_loc builder (pos : Lexing.position) =
   if pos.Lexing.pos_fname = ""
@@ -111,135 +124,235 @@ let create_float_binop builder loc block op_name lhs rhs =
       Ocaml_ops.Bin_op.create_value builder ~op_name ~lhs ~rhs
         ~result_type:(ocaml_float_type ctx) loc)
 
-let is_float_type ty =
-  match (Types.Transient_expr.repr ty).desc with
-  | Types.Tconstr (path, _, _) when Path.same path Predef.path_float -> true
-  | _ -> false
-
-let map_ocaml_type_to_mlir ?(ocaml_env = Env.empty) ctx ty =
-  match (Types.Transient_expr.repr ty).desc with
-  | Types.Tconstr (path, _, _) when Path.same path Predef.path_int ->
-    ocaml_int_type ctx
-  | Types.Tconstr (path, _, _) when Path.same path Predef.path_string ->
-    ocaml_string_type ctx
-  | Types.Tconstr (path, _, _) when Path.same path Predef.path_float ->
-    ocaml_float_type ctx
-  | Types.Tconstr (path, _, _) when Path.same path Predef.path_bool ->
-    ocaml_bool_type ctx
-  | Types.Tconstr (path, _, _) when Path.same path Predef.path_unit ->
-    ocaml_unit_type ctx
-  | Types.Tconstr (path, [elem_ty], _) when Path.same path Predef.path_array ->
-    if is_float_type elem_ty
-    then ocaml_float_array_type ctx
-    else ocaml_array_type ctx
-  | Types.Tconstr (path, _, _) when Path.same path Predef.path_array ->
-    ocaml_array_type ctx
-  | Types.Tconstr (path, _, _) -> (
-    match try Some (Env.find_type path ocaml_env) with Not_found -> None with
-    | Some
-        { Types.type_kind = Types.Type_record (_, Types.Record_boxed _, _); _ }
-      ->
-      Ocaml_ops.record_type ctx
-    | _ ->
-      failwith
-        (Format.asprintf "Unimplemented type: %a" Printtyp.Compat.type_expr ty))
-  | _ ->
-    failwith
-      (Format.asprintf "Unimplemented type: %a" Printtyp.Compat.type_expr ty)
-
-let rec decompose_function_type ty =
-  match (Types.Transient_expr.repr ty).desc with
-  | Types.Tarrow (_, arg, res, _) ->
-    let args, ret = decompose_function_type res in
-    arg :: args, ret
-  | _ -> [], ty
-
-let map_repr_and_type_to_mlir ctx (_mode, repr) ocaml_ty_opt =
-  try
-    match repr with
-    | Primitive.Unboxed_or_untagged_integer _ -> ocaml_i64_type ctx
-    | Primitive.Same_as_ocaml_repr sort -> (
-      if sort = Jkind_types.Sort.Const.untagged_immediate
-      then ocaml_i64_type ctx
-      else
-        match ocaml_ty_opt with
-        | Some ty -> map_ocaml_type_to_mlir ctx ty
-        | None -> failwith "Unimplemented type representation")
-    | _ -> failwith "Unimplemented representation"
-  with
-  | Failure _ as exn -> raise exn
-  | _ -> failwith "Failed to map type representation"
-
-let map_repr_to_type ctx repr = map_repr_and_type_to_mlir ctx repr None
-
 (* Compare two tagged ints or boxed floats, yielding an OCaml bool. *)
 let create_cmp builder loc block predicate lhs rhs =
   with_block builder block (fun () ->
       Ocaml_ops.Cmp_op.create_value builder ~predicate ~lhs ~rhs loc)
 
-let create_float_cmp = create_cmp
-
-(* ocaml.and / ocaml.or on two bools *)
-let create_logical builder loc block create_op lhs rhs =
-  with_block builder block (fun () -> create_op builder ~lhs ~rhs loc)
-
-(* ocaml.not on a bool *)
 let create_not builder loc block value =
   with_block builder block (fun () ->
       Ocaml_ops.Not_op.create_value builder ~value loc)
 
-let primitive_function_type builder prim =
-  let ctx = OpBuilder.get_context builder in
-  let args =
-    List.map (map_repr_to_type ctx) prim.Primitive.prim_native_repr_args
-  in
-  let res_type = map_repr_to_type ctx prim.Primitive.prim_native_repr_res in
-  OpBuilder.get_function_type builder args [res_type]
+let create_coerce builder loc block value result_type =
+  if Type.equal (Value.get_type value) result_type
+  then value
+  else
+    with_block builder block (fun () ->
+        Ocaml_ops.Coerce_op.create_value builder ~value ~result_type loc)
 
-let create_extern ?target builder loc block name prim func_type_opt =
-  let function_type =
-    match func_type_opt with
-    | Some t -> t
-    | None -> primitive_function_type builder prim
+let create_global builder loc block symbol =
+  with_block builder block (fun () ->
+      Ocaml_ops.Global_op.create_value builder ~symbol loc)
+
+let create_alloc_block builder loc block tag fields =
+  with_block builder block (fun () ->
+      Ocaml_ops.Alloc_block_op.create_value builder ~tag:(Int64.of_int tag)
+        ~fields loc)
+
+let create_block_get builder loc block value index result_type =
+  with_block builder block (fun () ->
+      Ocaml_ops.Block_get_op.create_value builder ~index:(Int64.of_int index)
+        ~block:value ~result_type loc)
+
+let create_block_set ?(initialize = false) builder loc block target index value
+    =
+  let initialize =
+    if initialize then Some (OpBuilder.get_unit_attr builder) else None
   in
-  let target =
-    match target with Some t -> t | None -> Primitive.native_name prim
-  in
+  with_block builder block (fun () ->
+      Ocaml_ops.Block_set_op.create_value builder ~index:(Int64.of_int index)
+        ?initialize ~block:target ~value loc)
+
+let create_is_int builder loc block value =
+  with_block builder block (fun () ->
+      Ocaml_ops.Is_int_op.create_value builder ~value loc)
+
+let create_get_tag builder loc block value =
+  with_block builder block (fun () ->
+      Ocaml_ops.Get_tag_op.create_value builder ~value loc)
+
+let create_record_get builder loc block record index result_type =
+  with_block builder block (fun () ->
+      Ocaml_ops.Record_get_op.create_value builder ~index:(Int64.of_int index)
+        ~record ~result_type loc)
+
+let create_record_set builder loc block record index value =
+  with_block builder block (fun () ->
+      Ocaml_ops.Record_set_op.create_value builder ~index:(Int64.of_int index)
+        ~record ~value loc)
+
+let create_yield builder loc block value =
   ignore
     (with_block builder block (fun () ->
-         Ocaml_ops.Extern_op.create builder ~sym_name:name ~function_type
-           ~target loc)
+         Ocaml_ops.Yield_op.create builder ~value loc)
       : Operation.t)
 
-(* target overrides the C symbol; val_type is the OCaml type the result is
-   derived from. *)
-let create_extern_call ?target builder loc module_block block created_externs
-    name prim val_type args =
-  let ctx = OpBuilder.get_context builder in
-  let _, ocaml_res = decompose_function_type val_type in
-  let result_type =
-    map_repr_and_type_to_mlir ctx prim.Primitive.prim_native_repr_res
-      (Some ocaml_res)
+let create_return builder loc block value =
+  ignore
+    (with_block builder block (fun () ->
+         Ocaml_ops.Return_op.create builder ~value loc)
+      : Operation.t)
+
+let single_block_region ?(arg_types = []) loc =
+  let region = Operation.Region.create () in
+  let block = Operation.Block.create_with_args ~arg_types ~loc in
+  Operation.Region.append_owned_block region block;
+  region, block
+
+(* [if cond then then_ else else_], each branch built in its own block and
+   coerced to [result_type]. *)
+let create_if builder loc block ~cond ~result_type ~then_ ~else_ =
+  let branch f =
+    let region, branch_block = single_block_region loc in
+    let value = f branch_block in
+    create_yield builder loc branch_block
+      (create_coerce builder loc branch_block value result_type);
+    region
   in
-  let arg_types = List.map Value.get_type args in
-  let func_type = OpBuilder.get_function_type builder arg_types [result_type] in
-  (* Ensure module-level ocaml.extern with accurate function_type exists *)
-  if not (StringSet.mem name !created_externs)
-  then (
-    create_extern ?target builder loc module_block name prim (Some func_type);
-    created_externs := StringSet.add name !created_externs);
+  let then_region = branch then_ in
+  let else_region = branch else_ in
   with_block builder block (fun () ->
-      Ocaml_ops.Extern_call_op.create_value builder ~callee:name ~args
+      Ocaml_ops.If_then_else_op.create_value builder ~cond ~result_type
+        ~then_region ~else_region loc)
+
+(* Calls the C function [symbol] of the runtime (or of a C stub) with OCaml
+   values, through [caml_c_call]. *)
+let create_runtime_call st loc block symbol args result_type =
+  let builder = st.builder in
+  if not (StringSet.mem symbol !(st.created_externs))
+  then (
+    let function_type =
+      OpBuilder.get_function_type builder
+        (List.map Value.get_type args)
+        [result_type]
+    in
+    ignore
+      (with_block builder st.module_block (fun () ->
+           Ocaml_ops.Extern_op.create builder ~sym_name:symbol ~function_type
+             ~target:symbol loc)
+        : Operation.t);
+    st.created_externs := StringSet.add symbol !(st.created_externs));
+  with_block builder block (fun () ->
+      Ocaml_ops.Extern_call_op.create_value builder ~callee:symbol ~args
         ~result_type loc)
 
-let is_constr_type path ty =
-  match Types.get_desc ty with
-  | Types.Tconstr (p, [], _) -> Path.same p path
+(* Types *)
+
+let predef_value_types =
+  Predef.
+    [ path_exn;
+      path_list;
+      path_option;
+      path_lazy_t;
+      path_int32;
+      path_int64;
+      path_nativeint;
+      path_extension_constructor ]
+
+let is_predef_path path =
+  match path with Path.Pident id -> Ident.is_predef id | _ -> false
+
+let expand env ty = Ctype.expand_head env ty
+
+let is_constr_type env path ty =
+  match Types.get_desc (expand env ty) with
+  | Types.Tconstr (p, _, _) -> Path.same p path
   | _ -> false
 
-let is_int_type = is_constr_type Predef.path_int
+let is_float_type env = is_constr_type env Predef.path_float
 
-let is_float_type = is_constr_type Predef.path_float
+let is_string_type env ty =
+  is_constr_type env Predef.path_string ty
+  || is_constr_type env Predef.path_bytes ty
+
+(* Types whose values are always immediates, compared as tagged words. *)
+let is_immediate_type env ty =
+  List.exists
+    (fun path -> is_constr_type env path ty)
+    Predef.[path_int; path_char; path_bool; path_unit]
+
+type array_kind =
+  | Float_array
+  | Value_array
+  | Generic_array
+
+(* Like native code, an array whose element type might be [float] is only
+   known to be flat or not at runtime. *)
+let array_kind env elt_ty =
+  let elt_ty = expand env elt_ty in
+  match Types.get_desc elt_ty with
+  | Types.Tconstr (path, _, _) when Path.same path Predef.path_float ->
+    Float_array
+  | Types.Tconstr (path, _, _) when is_predef_path path -> Value_array
+  | Types.Tconstr (path, _, _) -> (
+    match Env.find_type path env with
+    | { Types.type_kind = Types.Type_abstract _; _ } -> Generic_array
+    | _ -> Value_array
+    | exception Not_found -> Generic_array)
+  | Types.Tvar _ | Types.Tunivar _ | Types.Tpoly _ -> Generic_array
+  | _ -> Value_array
+
+let array_element_kind env array_ty =
+  match Types.get_desc (expand env array_ty) with
+  | Types.Tconstr (path, [elt_ty], _) when Path.same path Predef.path_array ->
+    array_kind env elt_ty
+  | Types.Tconstr (path, [], _) when Path.same path Predef.path_floatarray ->
+    Float_array
+  | _ -> Generic_array
+
+let rec map_ocaml_type_to_mlir ?(ocaml_env = Env.empty) ctx ty =
+  let ty = expand ocaml_env ty in
+  match Types.get_desc ty with
+  | Types.Tconstr (path, args, _) -> map_constr ocaml_env ctx ty path args
+  | Types.Tvar _ | Types.Tunivar _ | Types.Ttuple _ | Types.Tvariant _
+  | Types.Tobject _ | Types.Tpackage _ ->
+    ocaml_value_type ctx
+  | Types.Tpoly (ty, _) -> map_ocaml_type_to_mlir ~ocaml_env ctx ty
+  | _ -> raise (Unsupported_type ty)
+
+and map_constr env ctx ty path args =
+  let is path' = Path.same path path' in
+  if is Predef.path_int || is Predef.path_char
+  then ocaml_int_type ctx
+  else if is Predef.path_string || is Predef.path_bytes
+  then ocaml_string_type ctx
+  else if is Predef.path_float
+  then ocaml_float_type ctx
+  else if is Predef.path_bool
+  then ocaml_bool_type ctx
+  else if is Predef.path_unit
+  then ocaml_unit_type ctx
+  else if is Predef.path_floatarray
+  then ocaml_float_array_type ctx
+  else if is Predef.path_array
+  then
+    match args with
+    | [elt_ty] when array_kind env elt_ty = Float_array ->
+      ocaml_float_array_type ctx
+    | _ -> ocaml_array_type ctx
+  else if List.exists is predef_value_types
+  then ocaml_value_type ctx
+  else if is_predef_path path
+  then raise (Unsupported_type ty)
+  else
+    match Env.find_type path env with
+    | { Types.type_kind = Types.Type_record (_, Types.Record_boxed _, _); _ }
+      ->
+      ocaml_record_type ctx
+    | { Types.type_kind = Types.Type_record (_, Types.Record_float, _); _ } ->
+      ocaml_float_array_type ctx
+    | { Types.type_kind =
+          Types.Type_record
+            (_, (Types.Record_ufloat | Types.Record_mixed _), _);
+        _
+      }
+    | { Types.type_kind = Types.Type_record_unboxed_product _; _ } ->
+      raise (Unsupported_type ty)
+    | _ -> ocaml_value_type ctx
+    | exception Not_found -> ocaml_value_type ctx
+
+let map_type st env ty =
+  map_ocaml_type_to_mlir ~ocaml_env:env (OpBuilder.get_context st.builder) ty
 
 let find_linkage_name cu field_name =
   let cu_prefix =
@@ -282,9 +395,7 @@ let create_call builder loc block module_name function_name mangled_name args
    in and terminates it with ocaml.return. *)
 let create_function builder loc module_block sym_name mangled_name param_types
     result_type =
-  let body = Operation.Region.create () in
-  let block = Operation.Block.create_with_args ~arg_types:param_types ~loc in
-  Operation.Region.append_owned_block body block;
+  let body, block = single_block_region ~arg_types:param_types loc in
   let function_type =
     OpBuilder.get_function_type builder param_types [result_type]
   in
@@ -295,494 +406,1196 @@ let create_function builder loc module_block sym_name mangled_name param_types
       : Operation.t);
   block
 
-let create_return builder loc block value =
-  ignore
-    (with_block builder block (fun () ->
-         Ocaml_ops.Return_op.create builder ~value loc)
-      : Operation.t)
+(* Names *)
 
-(* Emit ocaml.yield at the end of a branch block. *)
-let create_yield builder loc block value =
-  ignore
-    (with_block builder block (fun () ->
-         Ocaml_ops.Yield_op.create builder ~value loc)
-      : Operation.t)
+type component_kind =
+  | Value_component
+  | Module_component
+  | Extension_component
 
-let rec compile_expr env builder module_block block created_externs
-    (expr : Typedtree.expression) =
-  let loc = file_line_col_loc builder expr.exp_loc.loc_start in
-  match expr.exp_desc with
-  | Texp_ident { path; _ } -> (
-    let name = Path.name path in
-    try Some (List.assoc name env) with Not_found -> None)
-  | Texp_constant (Const_int value) -> Some (create_int builder loc block value)
-  | Texp_constant (Const_string (value, _, _)) ->
-    Some (create_string builder loc block value)
-  | Texp_constant (Const_float value) ->
-    Some (create_float builder loc block (float_of_string value))
-  | Texp_construct (_, { cstr_name = "true"; _ }, [], _) ->
-    Some (create_bool builder loc block true)
-  | Texp_construct (_, { cstr_name = "false"; _ }, [], _) ->
-    Some (create_bool builder loc block false)
-  | Texp_construct (_, { cstr_name = "()"; _ }, _, _) ->
-    Some (create_unit builder loc block)
-  | Texp_array (_mut, _sort, exprs, _alloc_mode) ->
-    let is_float_elem =
-      match Types.get_desc expr.exp_type with
-      | Types.Tconstr (p, [elem_ty], _) when Path.same p Predef.path_array ->
-        is_float_type elem_ty
-      | _ ->
-        List.exists
-          (fun e ->
-            match e.Typedtree.exp_desc with
-            | Texp_constant (Const_float _) -> true
-            | _ -> is_float_type e.Typedtree.exp_type)
-          exprs
+(* Where a structure-level value lives: field [index] of the static block
+   [symbol]. *)
+type global =
+  { symbol : string;
+    index : int
+  }
+
+type binding =
+  | Local of Value.t
+  | Global of global
+  | Direct_function of
+      { name : string;
+        mangled_name : string;
+        param_types : Type.t list;
+        result_type : Type.t
+      }
+  | Structure of
+      { global : global;
+        fields : ((component_kind * string) * binding) list
+      }
+
+type env = binding Ident.Map.t
+
+let unit_symbol cu =
+  Symbol.for_compilation_unit cu |> Symbol.linkage_name
+  |> Linkage_name.to_string
+
+let rec resolve_path (env : env) kind path =
+  match (path : Path.t) with
+  | Pident id -> Ident.Map.find_opt id env
+  | Pdot (parent, name) -> (
+    match resolve_path env Module_component parent with
+    | Some (Structure { fields; _ }) -> List.assoc_opt (kind, name) fields
+    | _ -> None)
+  | _ -> None
+
+let rec compile_address st loc block ~(error_loc : Ocaml_location.t) path =
+  function
+  | Env.Aunit cu -> create_global st.builder loc block (unit_symbol cu)
+  | Env.Adot (parent, _, pos) ->
+    let parent = compile_address st loc block ~error_loc path parent in
+    create_block_get st.builder loc block parent pos
+      (ocaml_value_type (OpBuilder.get_context st.builder))
+  | Env.Alocal _ ->
+    unsupported ~loc:error_loc "unbound identifier %s" (Path.name path)
+
+let load_global st loc block { symbol; index } result_type =
+  let base = create_global st.builder loc block symbol in
+  create_block_get st.builder loc block base index result_type
+
+let store_global st loc block { symbol; index } value =
+  let base = create_global st.builder loc block symbol in
+  ignore
+    (create_block_set ~initialize:true st.builder loc block base index value
+      : Value.t)
+
+(* The runtime value of a binding that is not a direct function. *)
+let binding_value st loc block ~(error_loc : Ocaml_location.t) name binding
+    result_type =
+  match binding with
+  | Local value -> create_coerce st.builder loc block value result_type
+  | Global global | Structure { global; _ } ->
+    load_global st loc block global result_type
+  | Direct_function _ ->
+    unsupported ~loc:error_loc
+      "the function %s is used as a first-class value" name
+
+let extension_constructor_value st loc block env ~error_loc path =
+  let value_type = ocaml_value_type (OpBuilder.get_context st.builder) in
+  match (path : Path.t) with
+  | Pident id when Ident.is_predef id ->
+    create_global st.builder loc block ("caml_exn_" ^ Ident.name id)
+  | _ -> (
+    match resolve_path env Extension_component path with
+    | Some binding ->
+      binding_value st loc block ~error_loc (Path.name path) binding
+        value_type
+    | None ->
+      compile_address st loc block ~error_loc path
+        (Env.find_constructor_address path Env.empty))
+
+(* Exceptions and pattern-match failures need the raise support of the
+   runtime; these are the single points where they will be emitted. *)
+let raise_match_failure (_ : st) (_ : Operation.Block.t)
+    ~(loc : Ocaml_location.t) : Value.t =
+  unsupported ~loc "raising Match_failure is not supported yet"
+
+let raise_assert_failure (_ : st) (_ : Operation.Block.t)
+    ~(loc : Ocaml_location.t) : Value.t =
+  unsupported ~loc "raising Assert_failure is not supported yet"
+
+(* Data *)
+
+let create_exception_constructor st loc block name =
+  let ctx = OpBuilder.get_context st.builder in
+  let name = create_string st.builder loc block name in
+  let id =
+    create_runtime_call st loc block "caml_fresh_oo_id"
+      [create_unit st.builder loc block]
+      (ocaml_int_type ctx)
+  in
+  create_alloc_block st.builder loc block Obj.object_tag [name; id]
+
+let boxed_integer_constant st loc block symbol literal =
+  let ctx = OpBuilder.get_context st.builder in
+  create_runtime_call st loc block symbol
+    [create_string st.builder loc block literal]
+    (ocaml_value_type ctx)
+
+let field_offset (lbl : Types.label_description) =
+  match lbl.lbl_repres with
+  | Record_inlined (Extension _, _, _) -> lbl.lbl_pos + 1
+  | _ -> lbl.lbl_pos
+
+let record_field_get st loc block ~(error_loc : Ocaml_location.t) record
+    (lbl : Types.label_description) result_type =
+  let builder = st.builder in
+  let ctx = OpBuilder.get_context builder in
+  match lbl.lbl_repres with
+  | Record_boxed _ ->
+    create_record_get builder loc block
+      (create_coerce builder loc block record (ocaml_record_type ctx))
+      lbl.lbl_pos result_type
+  | Record_float ->
+    let array =
+      create_coerce builder loc block record (ocaml_float_array_type ctx)
     in
-    let compiled_elems =
-      List.map
-        (compile_expr env builder module_block block created_externs)
-        exprs
-      |> List.filter_map Fun.id
-    in
-    if is_float_elem
-    then Some (create_alloc_float_array builder loc block compiled_elems)
-    else Some (create_alloc_array builder loc block compiled_elems)
-  | Texp_apply
-      ( { exp_desc =
-            Texp_ident
-              { lid = { txt = Longident.Lident name; _ };
-                desc = { Types.val_kind = Types.Val_prim prim; val_type; _ };
-                _
-              };
-          _
-        },
-        args,
-        _,
-        _,
-        _ ) -> (
-    let arg_exprs =
-      List.filter_map
-        (fun (_label, arg) ->
-          match arg with
-          | Typedtree.Arg (expr, _) -> Some expr
-          | Typedtree.Omitted _ -> None)
-        args
-    in
-    let args =
-      List.map
-        (compile_expr env builder module_block block created_externs)
-        arg_exprs
-      |> List.filter_map Fun.id
-    in
-    let fallback () =
+    create_coerce builder loc block
+      (create_float_array_get builder loc block array
+         (create_int builder loc block lbl.lbl_pos))
+      result_type
+  | Record_inlined (_, Constructor_uniform_value, _) ->
+    create_block_get builder loc block record (field_offset lbl) result_type
+  | Record_unboxed -> create_coerce builder loc block record result_type
+  | Record_inlined (_, Constructor_mixed _, _) | Record_ufloat | Record_mixed _
+    ->
+    unsupported ~loc:error_loc "unsupported record representation"
+
+let array_length st loc block kind array =
+  let builder = st.builder in
+  let ctx = OpBuilder.get_context builder in
+  match kind with
+  | Float_array ->
+    create_float_array_length builder loc block
+      (create_coerce builder loc block array (ocaml_float_array_type ctx))
+  | Value_array | Generic_array ->
+    create_array_length builder loc block
+      (create_coerce builder loc block array (ocaml_array_type ctx))
+
+(* Runs [inline] when [index] is within the bounds of [array], and the
+   runtime's checked access [checked] (which raises) otherwise. *)
+let bounds_checked st loc block kind array index ~result_type ~inline
+    ~checked =
+  let builder = st.builder in
+  let ctx = OpBuilder.get_context builder in
+  let length = array_length st loc block kind array in
+  let in_bounds =
+    create_if builder loc block
+      ~cond:
+        (create_cmp builder loc block "ge" index
+           (create_int builder loc block 0))
+      ~result_type:(ocaml_bool_type ctx)
+      ~then_:(fun b -> create_cmp builder loc b "lt" index length)
+      ~else_:(fun b -> create_bool builder loc b false)
+  in
+  create_if builder loc block ~cond:in_bounds ~result_type ~then_:inline
+    ~else_:checked
+
+let array_get st loc block ~safe kind array index result_type =
+  let builder = st.builder in
+  let ctx = OpBuilder.get_context builder in
+  let inline block =
+    match kind with
+    | Float_array ->
+      create_float_array_get builder loc block
+        (create_coerce builder loc block array (ocaml_float_array_type ctx))
+        index
+    | Value_array | Generic_array ->
+      create_array_get builder loc block
+        (create_coerce builder loc block array (ocaml_array_type ctx))
+        index result_type
+  in
+  let runtime symbol block =
+    create_runtime_call st loc block symbol [array; index] result_type
+  in
+  match kind, safe with
+  | Generic_array, true -> runtime "caml_array_get" block
+  | Generic_array, false -> runtime "caml_array_unsafe_get" block
+  | (Float_array | Value_array), false -> inline block
+  | (Float_array | Value_array), true ->
+    bounds_checked st loc block kind array index ~result_type ~inline
+      ~checked:(runtime "caml_array_get")
+
+let array_set st loc block ~safe kind array index value =
+  let builder = st.builder in
+  let ctx = OpBuilder.get_context builder in
+  let inline block =
+    match kind with
+    | Float_array ->
+      create_float_array_set builder loc block
+        (create_coerce builder loc block array (ocaml_float_array_type ctx))
+        index
+        (create_coerce builder loc block value (ocaml_float_type ctx))
+    | Value_array | Generic_array ->
+      create_array_set builder loc block
+        (create_coerce builder loc block array (ocaml_array_type ctx))
+        index value
+  in
+  let runtime symbol block =
+    create_runtime_call st loc block symbol [array; index; value]
+      (ocaml_unit_type ctx)
+  in
+  match kind, safe with
+  | Generic_array, true -> runtime "caml_array_set" block
+  | Generic_array, false -> runtime "caml_array_unsafe_set" block
+  | (Float_array | Value_array), false -> inline block
+  | (Float_array | Value_array), true ->
+    bounds_checked st loc block kind array index
+      ~result_type:(ocaml_unit_type ctx) ~inline
+      ~checked:(runtime "caml_array_set")
+
+(* Pattern matching *)
+
+let is_single_constructor (cd : Types.constructor_description) =
+  match cd.cstr_tag with
+  | Ordinary _ -> cd.cstr_consts + cd.cstr_nonconsts = 1
+  | Extension _ | Null -> false
+
+(* Patterns that match every value of their type. *)
+let rec irrefutable (pat : Typedtree.pattern) =
+  match pat.pat_desc with
+  | Tpat_any | Tpat_var _ -> true
+  | Tpat_alias { pattern; _ } -> irrefutable pattern
+  | Tpat_tuple pats -> List.for_all (fun (_, p) -> irrefutable p) pats
+  | Tpat_record (fields, _) ->
+    List.for_all (fun (_, _, p) -> irrefutable p) fields
+  | Tpat_construct (_, cd, pats, _) ->
+    is_single_constructor cd && List.for_all irrefutable pats
+  | Tpat_or (p1, p2, _) -> irrefutable p1 || irrefutable p2
+  | _ -> false
+
+let int_equal st loc block value n =
+  let builder = st.builder in
+  let ctx = OpBuilder.get_context builder in
+  create_cmp builder loc block "eq"
+    (create_coerce builder loc block value (ocaml_int_type ctx))
+    (create_int builder loc block n)
+
+let physical_equal st loc block lhs rhs =
+  let builder = st.builder in
+  let ctx = OpBuilder.get_context builder in
+  let word v = create_coerce builder loc block v (ocaml_int_type ctx) in
+  create_cmp builder loc block "eq" (word lhs) (word rhs)
+
+(* Short-circuit conjunction of tests; [None] stands for a test that always
+   succeeds. Each test is built only where the previous ones hold, so it may
+   read fields they guarantee to exist. *)
+let rec conj st loc block tests =
+  match tests with
+  | [] -> None
+  | test :: rest -> (
+    match test block with
+    | None -> conj st loc block rest
+    | Some cond when rest = [] -> Some cond
+    | Some cond ->
+      let builder = st.builder in
       Some
-        (create_extern_call builder loc module_block block created_externs name
-           prim val_type args)
-    in
-    let all_operands pred =
-      List.for_all (fun e -> pred e.Typedtree.exp_type) arg_exprs
-    in
-    let binop op_name =
-      match args with
-      | [lhs; rhs] -> Some (create_binop builder loc block op_name lhs rhs)
-      | _ -> fallback ()
-    in
-    (* int and float compares lower natively; anything else (strings, ...) goes
-       through the runtime compare (caml_lessthan, ...). *)
-    let cmp ?runtime_sym predicate =
-      match args with
-      | [lhs; rhs] when all_operands is_int_type ->
-        Some (create_cmp builder loc block predicate lhs rhs)
-      | [lhs; rhs] when all_operands is_float_type ->
-        Some (create_float_cmp builder loc block predicate lhs rhs)
-      | [lhs; rhs] -> (
-        match runtime_sym with
-        | Some sym ->
-          Some
-            (create_extern_call ~target:sym builder loc module_block block
-               created_externs sym prim val_type [lhs; rhs])
-        | None -> fallback ())
-      | _ -> fallback ()
-    in
-    let logical create_op =
-      match args with
-      | [lhs; rhs] -> Some (create_logical builder loc block create_op lhs rhs)
-      | _ -> fallback ()
-    in
-    let float_binop op_name =
-      match args with
-      | [lhs; rhs] ->
-        Some (create_float_binop builder loc block op_name lhs rhs)
-      | _ -> fallback ()
-    in
-    match prim.Primitive.prim_name with
-    | "%addint" -> binop Ocaml_ops.Bin_op_kind.Add
-    | "%subint" -> binop Ocaml_ops.Bin_op_kind.Sub
-    | "%mulint" -> binop Ocaml_ops.Bin_op_kind.Mul
-    | "%divint" -> binop Ocaml_ops.Bin_op_kind.Div
-    | "%andint" -> binop Ocaml_ops.Bin_op_kind.Land
-    | "%orint" -> binop Ocaml_ops.Bin_op_kind.Lor
-    | "%xorint" -> binop Ocaml_ops.Bin_op_kind.Lxor
-    | "%lslint" -> binop Ocaml_ops.Bin_op_kind.Lsl
-    | "%lsrint" -> binop Ocaml_ops.Bin_op_kind.Lsr
-    | "%asrint" -> binop Ocaml_ops.Bin_op_kind.Asr
-    | "%addfloat" -> float_binop Ocaml_ops.Bin_op_kind.Add
-    | "%subfloat" -> float_binop Ocaml_ops.Bin_op_kind.Sub
-    | "%mulfloat" -> float_binop Ocaml_ops.Bin_op_kind.Mul
-    | "%divfloat" -> float_binop Ocaml_ops.Bin_op_kind.Div
-    | "%lessthan" -> cmp ~runtime_sym:"caml_lessthan" "lt"
-    | "%greaterthan" -> cmp ~runtime_sym:"caml_greaterthan" "gt"
-    | "%lessequal" -> cmp ~runtime_sym:"caml_lessequal" "le"
-    | "%greaterequal" -> cmp ~runtime_sym:"caml_greaterequal" "ge"
-    | "%equal" -> cmp ~runtime_sym:"caml_equal" "eq"
-    | "%notequal" -> cmp ~runtime_sym:"caml_notequal" "ne"
-    (* physical ==, != : ints only *)
-    | "%eq" -> cmp "eq"
-    | "%noteq" -> cmp "ne"
-    | "%sequand" -> logical Ocaml_ops.And_op.create_value
-    | "%sequor" -> logical Ocaml_ops.Or_op.create_value
-    | "%boolnot" -> (
-      match args with
-      | [value] -> Some (create_not builder loc block value)
-      | _ -> fallback ())
-    | "%array_safe_get" | "%array_unsafe_get" -> (
-      match args with
-      | [arr; idx] ->
-        let is_float_res = is_float_type expr.exp_type in
-        if is_float_res
-        then Some (create_float_array_get builder loc block arr idx)
-        else
-          let res_type =
-            map_ocaml_type_to_mlir ~ocaml_env:expr.exp_env
-              builder.Builders.OpBuilder.ctx expr.exp_type
-          in
-          Some (create_array_get builder loc block arr idx res_type)
-      | _ -> fallback ())
-    | "%array_safe_set" -> (
-      match args with
-      | [arr; idx; v] -> Some (create_array_set builder loc block arr idx v)
-      | _ -> fallback ())
-    | "%array_length" -> (
-      match args with
-      | [arr] -> Some (create_array_length builder loc block arr)
-      | _ -> fallback ())
-    | "%floatarray_safe_get" | "%floatarray_unsafe_get" -> (
-      match args with
-      | [arr; idx] -> Some (create_float_array_get builder loc block arr idx)
-      | _ -> fallback ())
-    | "%floatarray_safe_set" | "%floatarray_unsafe_set" -> (
-      match args with
-      | [arr; idx; v] ->
-        Some (create_float_array_set builder loc block arr idx v)
-      | _ -> fallback ())
-    | "%floatarray_length" -> (
-      match args with
-      | [arr] -> Some (create_float_array_length builder loc block arr)
-      | _ -> fallback ())
-    | "%makemutable" -> (
-      match args with
-      | [value] ->
+        (create_if builder loc block ~cond
+           ~result_type:(ocaml_bool_type (OpBuilder.get_context builder))
+           ~then_:(fun b ->
+             match conj st loc b rest with
+             | Some c -> c
+             | None -> create_bool builder loc b true)
+           ~else_:(fun b -> create_bool builder loc b false)))
+
+let field_value st loc block value index =
+  create_block_get st.builder loc block value index
+    (ocaml_value_type (OpBuilder.get_context st.builder))
+
+let constant_test st loc block ~(error_loc : Ocaml_location.t) value
+    (const : Typedtree.constant) =
+  let builder = st.builder in
+  let ctx = OpBuilder.get_context builder in
+  let boxed_equal symbol literal =
+    create_runtime_call st loc block "caml_equal"
+      [ create_coerce builder loc block value (ocaml_value_type ctx);
+        boxed_integer_constant st loc block symbol literal ]
+      (ocaml_bool_type ctx)
+  in
+  match const with
+  | Const_int n -> int_equal st loc block value n
+  | Const_char c -> int_equal st loc block value (Char.code c)
+  | Const_string (s, _, _) ->
+    create_runtime_call st loc block "caml_string_equal"
+      [ create_coerce builder loc block value (ocaml_string_type ctx);
+        create_string builder loc block s ]
+      (ocaml_bool_type ctx)
+  | Const_float f ->
+    create_cmp builder loc block "eq"
+      (create_coerce builder loc block value (ocaml_float_type ctx))
+      (create_float builder loc block (float_of_string f))
+  | Const_int32 n -> boxed_equal "caml_int32_of_string" (Int32.to_string n)
+  | Const_int64 n -> boxed_equal "caml_int64_of_string" (Int64.to_string n)
+  | Const_nativeint n ->
+    boxed_equal "caml_nativeint_of_string" (Nativeint.to_string n)
+  | _ -> unsupported ~loc:error_loc "unsupported constant pattern"
+
+(* [Some cond] when [value] may fail to be built with [cd]. *)
+let constructor_test st loc block env ~error_loc value
+    (cd : Types.constructor_description) =
+  let builder = st.builder in
+  let ctx = OpBuilder.get_context builder in
+  let as_value v = create_coerce builder loc v value (ocaml_value_type ctx) in
+  match cd.cstr_tag, cd.cstr_repr with
+  | _, Variant_unboxed -> None
+  | Ordinary _, _ when is_single_constructor cd -> None
+  | Ordinary { runtime_tag; _ }, _ when cd.cstr_constant ->
+    Some (int_equal st loc block value runtime_tag)
+  | Ordinary { runtime_tag; _ }, _ ->
+    let tag_test b =
+      if cd.cstr_nonconsts = 1
+      then None
+      else
         Some
-          (with_block builder block (fun () ->
-               Ocaml_ops.Alloc_record_op.create_value builder ~fields:[value]
-                 loc))
-      | _ -> fallback ())
-    | "%field0" -> (
-      match args with
-      | [ref_val] ->
-        let result_type =
-          map_ocaml_type_to_mlir ~ocaml_env:expr.exp_env
-            (OpBuilder.get_context builder)
-            expr.exp_type
-        in
+          (int_equal st loc b
+             (create_get_tag builder loc b (as_value b))
+             runtime_tag)
+    in
+    let block_test b =
+      if cd.cstr_consts = 0
+      then None
+      else
         Some
-          (with_block builder block (fun () ->
-               Ocaml_ops.Record_get_op.create_value builder ~index:0L
-                 ~record:ref_val ~result_type loc))
-      | _ -> fallback ())
-    | "%setfield0" -> (
-      match args with
-      | [ref_val; value] ->
+          (create_not builder loc b
+             (create_is_int builder loc b (as_value b)))
+    in
+    conj st loc block [block_test; tag_test]
+  | Extension path, _ ->
+    let ctor = extension_constructor_value st loc block env ~error_loc path in
+    let candidate =
+      if cd.cstr_constant
+      then value
+      else field_value st loc block (as_value block) 0
+    in
+    Some (physical_equal st loc block candidate ctor)
+  | Null, _ -> unsupported ~loc:error_loc "unsupported constructor pattern"
+
+(* The value matched by the [i]-th argument pattern of [cd]. *)
+let constructor_argument st loc block (cd : Types.constructor_description)
+    value i =
+  match cd.cstr_repr, cd.cstr_inlined, cd.cstr_tag with
+  | Variant_unboxed, _, _ | _, Some _, _ -> value
+  | _, None, Extension _ -> field_value st loc block value (i + 1)
+  | _, None, _ -> field_value st loc block value i
+
+let rec pattern_test st env block (pat : Typedtree.pattern) value =
+  if irrefutable pat
+  then None
+  else
+    let builder = st.builder in
+    let ctx = OpBuilder.get_context builder in
+    let loc = file_line_col_loc builder pat.pat_loc.loc_start in
+    let error_loc = pat.pat_loc in
+    let as_value b = create_coerce builder loc b value (ocaml_value_type ctx) in
+    (* Tests of the sub-patterns that can fail, [extract] giving the value
+       each one is matched against. *)
+    let sub_tests pats extract =
+      List.mapi (fun i p -> i, p) pats
+      |> List.filter (fun (_, p) -> not (irrefutable p))
+      |> List.map (fun (i, p) b -> pattern_test st env b p (extract b i))
+    in
+    match pat.pat_desc with
+    | Tpat_any | Tpat_var _ -> None
+    | Tpat_alias { pattern; _ } -> pattern_test st env block pattern value
+    | Tpat_constant const ->
+      Some (constant_test st loc block ~error_loc value const)
+    | Tpat_tuple pats ->
+      conj st loc block
+        (sub_tests (List.map snd pats) (fun b i ->
+             field_value st loc b (as_value b) i))
+    | Tpat_construct (_, cd, pats, _) ->
+      let head b = constructor_test st loc b env ~error_loc value cd in
+      conj st loc block
+        (head
+        :: sub_tests pats (fun b i ->
+               constructor_argument st loc b cd (as_value b) i))
+    | Tpat_variant (label, arg, _) -> (
+      let hash = Btype.hash_variant label in
+      match arg with
+      | None -> Some (int_equal st loc block value hash)
+      | Some arg ->
+        conj st loc block
+          ([ (fun b ->
+               Some
+                 (create_not builder loc b
+                    (create_is_int builder loc b (as_value b))));
+             (fun b ->
+               Some
+                 (int_equal st loc b
+                    (field_value st loc b (as_value b) 0)
+                    hash))
+           ]
+          @ sub_tests [arg] (fun b _ -> field_value st loc b (as_value b) 1)))
+    | Tpat_record (fields, _) ->
+      let labels = Array.of_list (List.map (fun (_, lbl, _) -> lbl) fields) in
+      conj st loc block
+        (sub_tests
+           (List.map (fun (_, _, p) -> p) fields)
+           (fun b i ->
+             record_field_get st loc b ~error_loc value labels.(i)
+               (ocaml_value_type ctx)))
+    | Tpat_array (_, _, pats) ->
+      let kind = array_element_kind pat.pat_env pat.pat_type in
+      let length_test b =
         Some
-          (with_block builder block (fun () ->
-               Ocaml_ops.Record_set_op.create_value builder ~index:0L
-                 ~record:ref_val ~value loc))
-      | _ -> fallback ())
-    | "%incr" | "%decr" -> (
-      match args with
-      | [ref_val] ->
-        let ctx = OpBuilder.get_context builder in
-        let op_name =
-          if String.equal prim.Primitive.prim_name "%incr"
-          then Ocaml_ops.Bin_op_kind.Add
-          else Ocaml_ops.Bin_op_kind.Sub
-        in
-        let cur =
-          with_block builder block (fun () ->
-              Ocaml_ops.Record_get_op.create_value builder ~index:0L
-                ~record:ref_val ~result_type:(Ocaml_ops.int_type ctx) loc)
-        in
-        let one = create_int builder loc block 1 in
-        let next = create_binop builder loc block op_name cur one in
+          (int_equal st loc b
+             (array_length st loc b kind value)
+             (List.length pats))
+      in
+      conj st loc block
+        (length_test
+        :: sub_tests pats (fun b i ->
+               array_get st loc b ~safe:false kind value
+                 (create_int builder loc b i)
+                 (ocaml_value_type ctx)))
+    | Tpat_or (p1, p2, _) -> (
+      match pattern_test st env block p1 value with
+      | None -> None
+      | Some cond ->
         Some
-          (with_block builder block (fun () ->
-               Ocaml_ops.Record_set_op.create_value builder ~index:0L
-                 ~record:ref_val ~value:next loc))
-      | _ -> fallback ())
-    | _ -> fallback ())
-  | Texp_let (_, bindings, body) ->
-    let new_env =
+          (create_if builder loc block ~cond ~result_type:(ocaml_bool_type ctx)
+             ~then_:(fun b -> create_bool builder loc b true)
+             ~else_:(fun b ->
+               match pattern_test st env b p2 value with
+               | Some c -> c
+               | None -> create_bool builder loc b true)))
+    | Tpat_lazy _ -> unsupported ~loc:error_loc "unsupported lazy pattern"
+    | _ -> unsupported ~loc:error_loc "unsupported pattern"
+
+(* Extends [env] with the variables bound by [pat], assuming that [value]
+   matches it. *)
+let rec bind_pattern st env block (pat : Typedtree.pattern) value : env =
+  if Typedtree.pat_bound_idents pat = []
+  then env
+  else bind_pattern_vars st env block pat value
+
+and bind_pattern_vars st env block (pat : Typedtree.pattern) value =
+  let builder = st.builder in
+  let ctx = OpBuilder.get_context builder in
+  let loc = file_line_col_loc builder pat.pat_loc.loc_start in
+  let error_loc = pat.pat_loc in
+  let as_value () =
+    create_coerce builder loc block value (ocaml_value_type ctx)
+  in
+  let bind_var id =
+    Ident.Map.add id
+      (Local
+         (create_coerce builder loc block value
+            (map_type st pat.pat_env pat.pat_type)))
+      env
+  in
+  let bind_all env pats extract =
+    List.mapi (fun i p -> i, p) pats
+    |> List.filter (fun (_, p) -> Typedtree.pat_bound_idents p <> [])
+    |> List.fold_left
+         (fun env (i, p) -> bind_pattern_vars st env block p (extract i))
+         env
+  in
+  match pat.pat_desc with
+  | Tpat_var { id; _ } -> bind_var id
+  | Tpat_alias { pattern; id; _ } ->
+    bind_pattern st (bind_var id) block pattern value
+  | Tpat_tuple pats ->
+    bind_all env (List.map snd pats) (field_value st loc block (as_value ()))
+  | Tpat_construct (_, cd, pats, _) ->
+    bind_all env pats (constructor_argument st loc block cd (as_value ()))
+  | Tpat_variant (_, Some arg, _) ->
+    bind_all env [arg] (fun _ -> field_value st loc block (as_value ()) 1)
+  | Tpat_record (fields, _) ->
+    let labels = Array.of_list (List.map (fun (_, lbl, _) -> lbl) fields) in
+    bind_all env
+      (List.map (fun (_, _, p) -> p) fields)
+      (fun i ->
+        record_field_get st loc block ~error_loc value labels.(i)
+          (ocaml_value_type ctx))
+  | Tpat_array (_, _, pats) ->
+    let kind = array_element_kind pat.pat_env pat.pat_type in
+    bind_all env pats (fun i ->
+        array_get st loc block ~safe:false kind value
+          (create_int builder loc block i)
+          (ocaml_value_type ctx))
+  | Tpat_or (p1, p2, _) -> (
+    match pattern_test st env block p1 value with
+    | None -> bind_pattern st env block p1 value
+    | Some cond ->
+      let bound_value p id b =
+        match Ident.Map.find id (bind_pattern st Ident.Map.empty b p value) with
+        | Local v -> v
+        | _ -> unsupported ~loc:error_loc "unsupported or-pattern"
+      in
       List.fold_left
-        (fun acc (binding : Typedtree.value_binding) ->
-          let res =
-            compile_expr env builder module_block block created_externs
-              binding.vb_expr
-          in
-          match res, binding.vb_pat.pat_desc with
-          | Some val_obj, Tpat_var { id; _ } -> (Ident.name id, val_obj) :: acc
-          | _ -> acc)
+        (fun env (id, _, ty, _, _) ->
+          let result_type = map_type st pat.pat_env ty in
+          Ident.Map.add id
+            (Local
+               (create_if builder loc block ~cond ~result_type
+                  ~then_:(bound_value p1 id) ~else_:(bound_value p2 id)))
+            env)
+        env
+        (Typedtree.pat_bound_idents_full p1))
+  | Tpat_lazy _ -> unsupported ~loc:error_loc "unsupported lazy pattern"
+  | _ -> unsupported ~loc:error_loc "unsupported pattern"
+
+(* Fails with Match_failure unless [value] matches [pat]. *)
+let check_match st env block (pat : Typedtree.pattern) value =
+  match pattern_test st env block pat value with
+  | None -> ()
+  | Some cond ->
+    let builder = st.builder in
+    let loc = file_line_col_loc builder pat.pat_loc.loc_start in
+    ignore
+      (create_if builder loc block ~cond
+         ~result_type:(ocaml_unit_type (OpBuilder.get_context builder))
+         ~then_:(fun b -> create_unit builder loc b)
+         ~else_:(fun b -> raise_match_failure st b ~loc:pat.pat_loc)
+        : Value.t)
+
+let bind_checked st env block pat value =
+  check_match st env block pat value;
+  bind_pattern st env block pat value
+
+(* Expressions *)
+
+(* Primitives on boxed integers, implemented by the runtime functions that
+   bytecode uses. *)
+let boxed_integer_primitive name =
+  let ops =
+    [ "add"; "sub"; "mul"; "div"; "mod"; "and"; "or"; "xor"; "neg"; "of_int";
+      "to_int"; "of_int32"; "to_int32"; "of_nativeint"; "to_nativeint";
+      "of_float"; "to_float"; "bswap" ]
+  in
+  let shifts =
+    ["lsl", "shift_left"; "lsr", "shift_right_unsigned"; "asr", "shift_right"]
+  in
+  List.find_map
+    (fun kind ->
+      let prefix = "%" ^ kind ^ "_" in
+      if String.starts_with ~prefix name
+      then
+        let op =
+          String.sub name (String.length prefix)
+            (String.length name - String.length prefix)
+        in
+        let op = Option.value ~default:op (List.assoc_opt op shifts) in
+        if List.mem op ops || List.exists (fun (_, s) -> s = op) shifts
+        then Some (Printf.sprintf "caml_%s_%s" kind op)
+        else None
+      else None)
+    ["int32"; "int64"; "nativeint"]
+
+let simple_runtime_primitives =
+  [ "%negfloat", "caml_neg_float";
+    "%absfloat", "caml_abs_float";
+    "%floatofint", "caml_float_of_int";
+    "%intoffloat", "caml_int_of_float";
+    "%string_length", "caml_ml_string_length";
+    "%bytes_length", "caml_ml_bytes_length";
+    "%string_safe_get", "caml_string_get";
+    "%string_unsafe_get", "caml_string_get";
+    "%bytes_safe_get", "caml_bytes_get";
+    "%bytes_unsafe_get", "caml_bytes_get";
+    "%bytes_safe_set", "caml_bytes_set";
+    "%bytes_unsafe_set", "caml_bytes_set";
+    "%obj_field", "caml_array_unsafe_get";
+    "%obj_set_field", "caml_array_unsafe_set";
+    "%obj_dup", "caml_obj_dup";
+    "%bswap16", "caml_bswap16";
+    "%bswap_int32", "caml_int32_bswap";
+    "%bswap_int64", "caml_int64_bswap";
+    "%bswap_native", "caml_nativeint_bswap" ]
+
+(* Compile-time constants of [Pctconst]. *)
+let constant_primitives =
+  [ "%word_size", 64;
+    "%int_size", 63;
+    "%max_wosize", (1 lsl 54) - 1;
+    "%big_endian", 0;
+    "%ostype_unix", Bool.to_int (String.equal Sys.os_type "Unix");
+    "%ostype_win32", Bool.to_int (String.equal Sys.os_type "Win32");
+    "%ostype_cygwin", Bool.to_int (String.equal Sys.os_type "Cygwin");
+    "%backend_type", 0;
+    "%arch_amd64", Bool.to_int (String.equal Config.architecture "amd64");
+    "%arch_arm64", Bool.to_int (String.equal Config.architecture "arm64") ]
+
+let is_value_repr = function
+  | _, Primitive.Same_as_ocaml_repr sort ->
+    Jkind_types.Sort.Const.equal sort Jkind_types.Sort.Const.scannable
+  | _ -> false
+
+let comparisons =
+  [ "%equal", ("eq", "caml_equal");
+    "%notequal", ("ne", "caml_notequal");
+    "%lessthan", ("lt", "caml_lessthan");
+    "%lessequal", ("le", "caml_lessequal");
+    "%greaterthan", ("gt", "caml_greaterthan");
+    "%greaterequal", ("ge", "caml_greaterequal") ]
+
+let int_binops =
+  Ocaml_ops.Bin_op_kind.
+    [ "%addint", Add;
+      "%subint", Sub;
+      "%mulint", Mul;
+      "%divint", Div;
+      "%modint", Mod;
+      "%andint", Land;
+      "%orint", Lor;
+      "%xorint", Lxor;
+      "%lslint", Lsl;
+      "%lsrint", Lsr;
+      "%asrint", Asr ]
+
+let float_binops =
+  Ocaml_ops.Bin_op_kind.
+    ["%addfloat", Add; "%subfloat", Sub; "%mulfloat", Mul; "%divfloat", Div]
+
+let rec is_trivial (expr : Typedtree.expression) =
+  match expr.exp_desc with
+  | Texp_constant _ | Texp_ident _ -> true
+  | Texp_construct (_, _, args, _) -> List.for_all is_trivial args
+  | _ -> false
+
+(* Native code evaluates the operands of primitives and constructors from
+   right to left; the order only shows when two of them have effects. *)
+let evaluate_right_to_left ~trivial compile items =
+  match List.filter (fun item -> not (trivial item)) items with
+  | [] | [_] -> List.map compile items
+  | _ -> List.rev_map compile (List.rev items)
+
+let compile_right_to_left compile exprs =
+  evaluate_right_to_left ~trivial:is_trivial compile exprs
+
+let rec compile_expr st env block (expr : Typedtree.expression) =
+  try compile_expr_desc st env block expr
+  with Unsupported_type ty ->
+    unsupported ~loc:expr.exp_loc "unsupported type %a"
+      Printtyp.type_expr ty
+
+and compile_expr_desc st (env : env) block (expr : Typedtree.expression) =
+  let builder = st.builder in
+  let ctx = OpBuilder.get_context builder in
+  let loc = file_line_col_loc builder expr.exp_loc.loc_start in
+  let error_loc = expr.exp_loc in
+  let compile = compile_expr st env block in
+  let result_type () = map_type st expr.exp_env expr.exp_type in
+  match expr.exp_desc with
+  | Texp_ident { desc = { val_kind = Val_prim prim; _ }; _ } ->
+    compile_primitive st env block expr prim []
+  | Texp_ident { path; _ } -> (
+    match resolve_path env Value_component path with
+    | Some binding ->
+      binding_value st loc block ~error_loc (Path.name path) binding
+        (result_type ())
+    | None ->
+      let address =
+        try Env.find_value_address path expr.exp_env
+        with Not_found ->
+          unsupported ~loc:error_loc "unbound identifier %s" (Path.name path)
+      in
+      create_coerce builder loc block
+        (compile_address st loc block ~error_loc path address)
+        (result_type ()))
+  | Texp_constant const -> compile_constant st loc block ~error_loc const
+  | Texp_let (Nonrecursive, bindings, body) ->
+    let body_env =
+      List.fold_left
+        (fun body_env (binding : Typedtree.value_binding) ->
+          bind_checked st body_env block binding.vb_pat
+            (compile binding.vb_expr))
         env bindings
     in
-    compile_expr new_env builder module_block block created_externs body
+    compile_expr st body_env block body
   | Texp_sequence (first, _, second) ->
-    ignore
-      (compile_expr env builder module_block block created_externs first
-        : Value.t option);
-    compile_expr env builder module_block block created_externs second
+    ignore (compile first : Value.t);
+    compile second
   | Texp_apply (func, args, _, _, _) -> (
-    let arg_values =
-      List.filter_map
-        (fun (_label, arg) ->
+    let arg_exprs =
+      List.map
+        (fun (_, (arg : Typedtree.apply_arg)) ->
           match arg with
-          | Typedtree.Arg (expr, _) ->
-            compile_expr env builder module_block block created_externs expr
-          | Typedtree.Omitted _ -> None)
+          | Arg (arg, _) -> arg
+          | Omitted _ ->
+            unsupported ~loc:error_loc "partial application is not supported")
         args
     in
     match func.exp_desc with
-    | Texp_ident { path; _ } -> (
-      let address_opt =
-        try Some (Env.find_value_address path expr.exp_env) with _ -> None
+    | Texp_ident { desc = { val_kind = Val_prim prim; _ }; _ } ->
+      compile_primitive st env block expr prim arg_exprs
+    | _ -> compile_application st env block expr func arg_exprs)
+  | Texp_match (scrutinee, _, cases, partial) ->
+    let value = compile scrutinee in
+    let cases =
+      List.map
+        (fun (case : Typedtree.computation Typedtree.case) ->
+          match Typedtree.split_pattern case.c_lhs with
+          | Some pat, None -> pat, case.c_guard, case.c_rhs
+          | _ ->
+            unsupported ~loc:case.c_lhs.pat_loc
+              "exception patterns are not supported yet")
+        cases
+    in
+    compile_cases st env block ~loc:error_loc value ~partial
+      ~result_type:(result_type ()) cases
+  | Texp_ifthenelse (cond, then_expr, else_expr) ->
+    create_if builder loc block ~cond:(compile cond)
+      ~result_type:(result_type ())
+      ~then_:(fun b -> compile_expr st env b then_expr)
+      ~else_:(fun b ->
+        match else_expr with
+        | Some else_expr -> compile_expr st env b else_expr
+        | None -> create_unit builder loc b)
+  | Texp_tuple (fields, _) ->
+    create_alloc_block builder loc block 0
+      (compile_right_to_left compile (List.map snd fields))
+  | Texp_construct (_, cd, args, _) ->
+    compile_construct st env block expr cd args
+  | Texp_variant (label, arg) -> (
+    let hash = create_int builder loc block (Btype.hash_variant label) in
+    match arg with
+    | None -> create_coerce builder loc block hash (result_type ())
+    | Some (arg, _) ->
+      let arg = compile arg in
+      create_alloc_block builder loc block 0 [hash; arg])
+  | Texp_record { fields; representation; extended_expression; _ } ->
+    compile_record st env block expr fields representation
+      extended_expression
+  | Texp_field (record, _, _, lbl, _, _) ->
+    record_field_get st loc block ~error_loc (compile record) lbl
+      (result_type ())
+  | Texp_setfield (record, _, _, lbl, value) -> (
+    let value = compile value in
+    let record = compile record in
+    match lbl.lbl_repres with
+    | Record_boxed _ ->
+      create_record_set builder loc block
+        (create_coerce builder loc block record (ocaml_record_type ctx))
+        lbl.lbl_pos value
+    | Record_float ->
+      create_float_array_set builder loc block
+        (create_coerce builder loc block record (ocaml_float_array_type ctx))
+        (create_int builder loc block lbl.lbl_pos)
+        (create_coerce builder loc block value (ocaml_float_type ctx))
+    | Record_inlined (_, Constructor_uniform_value, _) ->
+      create_block_set builder loc block record (field_offset lbl) value
+    | _ -> unsupported ~loc:error_loc "unsupported record representation")
+  | Texp_array (_, _, elements, _) -> (
+    let values = compile_right_to_left compile elements in
+    match array_element_kind expr.exp_env expr.exp_type with
+    | Float_array ->
+      create_alloc_float_array builder loc block
+        (List.map
+           (fun v -> create_coerce builder loc block v (ocaml_float_type ctx))
+           values)
+    | Value_array -> create_alloc_array builder loc block values
+    | Generic_array when values = [] ->
+      create_alloc_array builder loc block values
+    | Generic_array ->
+      create_runtime_call st loc block "caml_make_array"
+        [create_alloc_array builder loc block values]
+        (result_type ()))
+  | Texp_while { wh_cond; wh_body; _ } ->
+    let cond_region, cond_block = single_block_region loc in
+    create_yield builder loc cond_block
+      (compile_expr st env cond_block wh_cond);
+    let body_region, body_block = single_block_region loc in
+    ignore (compile_expr st env body_block wh_body : Value.t);
+    with_block builder block (fun () ->
+        Ocaml_ops.While_op.create_value builder ~cond_region ~body_region loc)
+  | Texp_for { for_id; for_from; for_to; for_dir; for_body; _ } ->
+    let upper = compile for_to in
+    let lower = compile for_from in
+    let direction =
+      match for_dir with Upto -> "upto" | Downto -> "downto"
+    in
+    let body_region, body_block =
+      single_block_region ~arg_types:[ocaml_int_type ctx] loc
+    in
+    let loop_env =
+      Ident.Map.add for_id
+        (Local (Operation.Block.get_argument body_block 0))
+        env
+    in
+    ignore (compile_expr st loop_env body_block for_body : Value.t);
+    with_block builder block (fun () ->
+        Ocaml_ops.For_op.create_value builder ~direction ~lower ~upper
+          ~body_region loc)
+  | Texp_letexception (ext, body) ->
+    let ctor =
+      create_exception_constructor st loc block (Ident.name ext.ext_id)
+    in
+    compile_expr st (Ident.Map.add ext.ext_id (Local ctor) env) block body
+  | Texp_extension_constructor (_, path) ->
+    create_coerce builder loc block
+      (extension_constructor_value st loc block env ~error_loc path)
+      (result_type ())
+  | Texp_open ({ open_expr = { mod_desc = Tmod_ident _; _ }; _ }, body)
+  | Texp_exclave body ->
+    compile body
+  | Texp_assert (cond, _) -> (
+    match cond.exp_desc with
+    | Texp_construct (_, { cstr_name = "false"; _ }, [], _) ->
+      raise_assert_failure st block ~loc:error_loc
+    | _ ->
+      create_if builder loc block ~cond:(compile cond)
+        ~result_type:(ocaml_unit_type ctx)
+        ~then_:(fun b -> create_unit builder loc b)
+        ~else_:(fun b -> raise_assert_failure st b ~loc:error_loc))
+  | Texp_let (Recursive, _, _) ->
+    unsupported ~loc:error_loc "local recursive definitions are not supported"
+  | Texp_function _ ->
+    unsupported ~loc:error_loc "closures are not supported yet"
+  | Texp_try _ ->
+    unsupported ~loc:error_loc "exception handlers are not supported yet"
+  | Texp_lazy _ -> unsupported ~loc:error_loc "lazy values are not supported"
+  | Texp_send _ | Texp_new _ | Texp_instvar _ | Texp_setinstvar _
+  | Texp_override _ | Texp_object _ ->
+    unsupported ~loc:error_loc "objects are not supported"
+  | _ -> unsupported ~loc:error_loc "unsupported expression"
+
+and compile_constant st loc block ~error_loc (const : Typedtree.constant) =
+  let builder = st.builder in
+  match const with
+  | Const_int n -> create_int builder loc block n
+  | Const_char c -> create_int builder loc block (Char.code c)
+  | Const_string (s, _, _) -> create_string builder loc block s
+  | Const_float f -> create_float builder loc block (float_of_string f)
+  | Const_int32 n ->
+    boxed_integer_constant st loc block "caml_int32_of_string"
+      (Int32.to_string n)
+  | Const_int64 n ->
+    boxed_integer_constant st loc block "caml_int64_of_string"
+      (Int64.to_string n)
+  | Const_nativeint n ->
+    boxed_integer_constant st loc block "caml_nativeint_of_string"
+      (Nativeint.to_string n)
+  | _ -> unsupported ~loc:error_loc "unsupported constant"
+
+and compile_construct st env block (expr : Typedtree.expression)
+    (cd : Types.constructor_description) args =
+  let builder = st.builder in
+  let ctx = OpBuilder.get_context builder in
+  let loc = file_line_col_loc builder expr.exp_loc.loc_start in
+  let error_loc = expr.exp_loc in
+  let result_type = map_type st expr.exp_env expr.exp_type in
+  let compile_args () =
+    compile_right_to_left (compile_expr st env block) args
+  in
+  match cd.cstr_tag, cd.cstr_repr, cd.cstr_inlined, args with
+  | _, Variant_unboxed, _, [arg] | _, _, Some _, [arg] ->
+    create_coerce builder loc block (compile_expr st env block arg) result_type
+  | Ordinary { runtime_tag; _ }, _, _, [] when cd.cstr_constant ->
+    if Type.equal result_type (ocaml_bool_type ctx)
+    then create_bool builder loc block (runtime_tag <> 0)
+    else if Type.equal result_type (ocaml_unit_type ctx)
+    then create_unit builder loc block
+    else
+      create_coerce builder loc block
+        (create_int builder loc block runtime_tag)
+        result_type
+  | Ordinary { runtime_tag; _ }, _, _, _ ->
+    create_alloc_block builder loc block runtime_tag (compile_args ())
+  | Extension path, _, _, [] ->
+    create_coerce builder loc block
+      (extension_constructor_value st loc block env ~error_loc path)
+      result_type
+  | Extension path, _, _, _ ->
+    let args = compile_args () in
+    let ctor = extension_constructor_value st loc block env ~error_loc path in
+    create_alloc_block builder loc block 0 (ctor :: args)
+  | Null, _, _, _ -> unsupported ~loc:error_loc "unsupported constructor"
+
+and compile_record st env block (expr : Typedtree.expression) fields
+    representation extended_expression =
+  let builder = st.builder in
+  let ctx = OpBuilder.get_context builder in
+  let loc = file_line_col_loc builder expr.exp_loc.loc_start in
+  let error_loc = expr.exp_loc in
+  let extended =
+    Option.map
+      (fun (e, _, _) -> compile_expr st env block e)
+      extended_expression
+  in
+  let field_value (lbl, (def : Typedtree.record_label_definition)) =
+    match def, extended with
+    | Overridden (_, e), _ -> compile_expr st env block e
+    | Kept (ty, _, _), Some record ->
+      record_field_get st loc block ~error_loc record lbl
+        (map_type st expr.exp_env ty)
+    | Kept _, None -> unsupported ~loc:error_loc "unsupported record"
+  in
+  let values =
+    Array.to_list fields
+    |> List.sort (fun (l1, _) (l2, _) ->
+        Int.compare l1.Types.lbl_pos l2.Types.lbl_pos)
+    |> evaluate_right_to_left field_value ~trivial:(function
+         | _, Typedtree.Overridden (_, e) -> is_trivial e
+         | _, Typedtree.Kept _ -> true)
+  in
+  match (representation : Types.record_representation), values with
+  | Record_boxed _, _ ->
+    with_block builder block (fun () ->
+        Ocaml_ops.Alloc_record_op.create_value builder ~fields:values loc)
+  | Record_float, _ ->
+    create_alloc_float_array builder loc block
+      (List.map
+         (fun v -> create_coerce builder loc block v (ocaml_float_type ctx))
+         values)
+  | ( Record_inlined
+        (Ordinary { runtime_tag; _ }, Constructor_uniform_value, _),
+      _ ) ->
+    create_alloc_block builder loc block runtime_tag values
+  | Record_inlined (Extension path, Constructor_uniform_value, _), _ ->
+    let ctor = extension_constructor_value st loc block env ~error_loc path in
+    create_alloc_block builder loc block 0 (ctor :: values)
+  | Record_unboxed, [value] ->
+    create_coerce builder loc block value
+      (map_type st expr.exp_env expr.exp_type)
+  | _ -> unsupported ~loc:error_loc "unsupported record representation"
+
+and compile_primitive st env block (expr : Typedtree.expression) prim
+    (args : Typedtree.expression list) =
+  let builder = st.builder in
+  let ctx = OpBuilder.get_context builder in
+  let loc = file_line_col_loc builder expr.exp_loc.loc_start in
+  let error_loc = expr.exp_loc in
+  let name = prim.Primitive.prim_name in
+  let result_type = map_type st expr.exp_env expr.exp_type in
+  let compile_in b e = compile_expr st env b e in
+  if List.compare_length_with args prim.Primitive.prim_arity <> 0
+  then
+    unsupported ~loc:error_loc
+      "the primitive %s must be applied to exactly %d arguments" name
+      prim.Primitive.prim_arity;
+  let arg_is pred i =
+    let arg = List.nth args i in
+    pred arg.Typedtree.exp_env arg.exp_type
+  in
+  let runtime symbol values =
+    create_runtime_call st loc block symbol values result_type
+  in
+  match name, args with
+  | "%sequand", [lhs; rhs] ->
+    create_if builder loc block ~cond:(compile_in block lhs) ~result_type
+      ~then_:(fun b -> compile_in b rhs)
+      ~else_:(fun b -> create_bool builder loc b false)
+  | "%sequor", [lhs; rhs] ->
+    create_if builder loc block ~cond:(compile_in block lhs) ~result_type
+      ~then_:(fun b -> create_bool builder loc b true)
+      ~else_:(fun b -> compile_in b rhs)
+  | ("%revapply", [arg; func]) | ("%apply", [func; arg]) ->
+    compile_application st env block expr func [arg]
+  | ("%raise" | "%reraise" | "%raise_notrace"), _ ->
+    unsupported ~loc:error_loc "raising exceptions is not supported yet"
+  | _ -> (
+    let values = compile_right_to_left (compile_in block) args in
+    let file = expr.exp_loc.loc_start.pos_fname in
+    let line = expr.exp_loc.loc_start.pos_lnum in
+    let start = expr.exp_loc.loc_start in
+    let column = start.pos_cnum - start.pos_bol in
+    let end_column = expr.exp_loc.loc_end.pos_cnum - start.pos_bol in
+    match name, values with
+    | ( ( "%identity" | "%opaque" | "%obj_magic" | "%bytes_to_string"
+        | "%bytes_of_string" ),
+        [value] ) ->
+      create_coerce builder loc block value result_type
+    | ("%ignore" | "%poll"), _ -> create_unit builder loc block
+    | _, [lhs; rhs] when List.mem_assoc name int_binops ->
+      create_binop builder loc block (List.assoc name int_binops) lhs rhs
+    | _, [lhs; rhs] when List.mem_assoc name float_binops ->
+      create_float_binop builder loc block (List.assoc name float_binops) lhs
+        rhs
+    | "%negint", [value] ->
+      create_binop builder loc block Sub (create_int builder loc block 0) value
+    | "%succint", [value] ->
+      create_binop builder loc block Add value (create_int builder loc block 1)
+    | "%predint", [value] ->
+      create_binop builder loc block Sub value (create_int builder loc block 1)
+    | _, [lhs; rhs] when List.mem_assoc name comparisons ->
+      let predicate, runtime_symbol = List.assoc name comparisons in
+      if
+        (arg_is is_immediate_type 0 && arg_is is_immediate_type 1)
+        || (arg_is is_float_type 0 && arg_is is_float_type 1)
+      then
+        create_cmp builder loc block predicate lhs
+          (create_coerce builder loc block rhs (Value.get_type lhs))
+      else runtime runtime_symbol [lhs; rhs]
+    | "%compare", [lhs; rhs] ->
+      let symbol =
+        if arg_is is_immediate_type 0
+        then "caml_int_compare"
+        else if arg_is is_float_type 0
+        then "caml_float_compare"
+        else if arg_is is_string_type 0
+        then "caml_string_compare"
+        else "caml_compare"
       in
-      match address_opt with
-      | Some address -> (
-        let resolved =
-          try
-            match address with
-            | Env.Alocal id ->
-              let sym = Symbol.for_local_ident id in
-              let mangled = Symbol.linkage_name sym |> Linkage_name.to_string in
-              Some (None, Ident.name id, mangled)
-            | Env.Adot (Env.Aunit cu, _, _pos) ->
-              let field_name = Path.last path in
-              let mangled = find_linkage_name cu field_name in
-              let mod_name = Compilation_unit.name_as_string cu in
-              Some (Some mod_name, field_name, mangled)
-            | Env.Aunit cu ->
-              let sym = Symbol.for_compilation_unit cu in
-              let mangled = Symbol.linkage_name sym |> Linkage_name.to_string in
-              let mod_name = Compilation_unit.name_as_string cu in
-              Some (Some mod_name, Path.last path, mangled)
-            | _ -> None
-          with _ -> None
-        in
-        match resolved with
-        | Some (module_name_opt, function_name, mangled_name) ->
-          let res_type =
-            map_ocaml_type_to_mlir ~ocaml_env:expr.exp_env
-              (OpBuilder.get_context builder)
-              expr.exp_type
-          in
-          Some
-            (create_call builder loc block module_name_opt function_name
-               mangled_name arg_values res_type)
-        | None -> None)
-      | None -> None)
-    | _ -> None)
-  | Texp_ifthenelse (cond_expr, then_expr, else_expr_opt) -> (
-    match
-      compile_expr env builder module_block block created_externs cond_expr
-    with
-    | None -> None
-    | Some cond_val -> (
-      let ctx = OpBuilder.get_context builder in
-      let result_type =
-        map_ocaml_type_to_mlir ~ocaml_env:then_expr.exp_env ctx
-          then_expr.Typedtree.exp_type
+      runtime symbol [lhs; rhs]
+    | "%eq", [lhs; rhs] -> physical_equal st loc block lhs rhs
+    | "%noteq", [lhs; rhs] ->
+      create_not builder loc block (physical_equal st loc block lhs rhs)
+    | "%boolnot", [value] -> create_not builder loc block value
+    | "%obj_is_int", [value] ->
+      create_is_int builder loc block
+        (create_coerce builder loc block value (ocaml_value_type ctx))
+    | ("%field0" | "%field0_immut"), [value] ->
+      field_get st loc block value 0 result_type
+    | ("%field1" | "%field1_immut"), [value] ->
+      field_get st loc block value 1 result_type
+    | "%setfield0", [target; value] ->
+      if Type.equal (Value.get_type target) (ocaml_record_type ctx)
+      then create_record_set builder loc block target 0 value
+      else create_block_set builder loc block target 0 value
+    | "%makemutable", [value] ->
+      with_block builder block (fun () ->
+          Ocaml_ops.Alloc_record_op.create_value builder ~fields:[value] loc)
+    | ("%incr" | "%decr"), [target] ->
+      let op : Ocaml_ops.Bin_op_kind.t =
+        if String.equal name "%incr" then Add else Sub
       in
-      let then_region = Operation.Region.create () in
-      let then_block = Operation.Block.create () in
-      Operation.Region.append_owned_block then_region then_block;
-      match
-        compile_expr env builder module_block then_block created_externs
-          then_expr
-      with
-      | None -> None
-      | Some then_val ->
-        create_yield builder loc then_block then_val;
-        let else_region = Operation.Region.create () in
-        let else_block = Operation.Block.create () in
-        Operation.Region.append_owned_block else_region else_block;
-        let else_ok =
-          match else_expr_opt with
-          | Some else_expr -> (
-            match
-              compile_expr env builder module_block else_block created_externs
-                else_expr
-            with
-            | None -> false
-            | Some else_val ->
-              create_yield builder loc else_block else_val;
-              true)
-          | None ->
-            let unit_val = create_unit builder loc else_block in
-            create_yield builder loc else_block unit_val;
-            true
+      let current =
+        create_record_get builder loc block target 0 (ocaml_int_type ctx)
+      in
+      create_record_set builder loc block target 0
+        (create_binop builder loc block op current
+           (create_int builder loc block 1))
+    | "%array_length", [array] ->
+      array_length st loc block
+        (array_element_kind (List.hd args).exp_env (List.hd args).exp_type)
+        array
+    | ("%array_safe_get" | "%array_unsafe_get"), [array; index] ->
+      array_get st loc block
+        ~safe:(String.equal name "%array_safe_get")
+        (array_element_kind (List.hd args).exp_env (List.hd args).exp_type)
+        array index result_type
+    | ("%array_safe_set" | "%array_unsafe_set"), [array; index; value] ->
+      array_set st loc block
+        ~safe:(String.equal name "%array_safe_set")
+        (array_element_kind (List.hd args).exp_env (List.hd args).exp_type)
+        array index value
+    | "%floatarray_length", [array] ->
+      array_length st loc block Float_array array
+    | ("%floatarray_safe_get" | "%floatarray_unsafe_get"), [array; index] ->
+      array_get st loc block
+        ~safe:(String.equal name "%floatarray_safe_get")
+        Float_array array index result_type
+    | ("%floatarray_safe_set" | "%floatarray_unsafe_set"), [array; index; value]
+      ->
+      array_set st loc block
+        ~safe:(String.equal name "%floatarray_safe_set")
+        Float_array array index value
+    | "%sys_argv", [] -> runtime "caml_sys_argv" [create_unit builder loc block]
+    | "%loc_FILE", _ -> create_string builder loc block file
+    | "%loc_LINE", _ -> create_int builder loc block line
+    | "%loc_MODULE", _ -> create_string builder loc block st.module_name
+    | "%loc_LOC", _ ->
+      create_string builder loc block
+        (Printf.sprintf "File %S, line %d, characters %d-%d" file line column
+           end_column)
+    | "%loc_POS", _ ->
+      create_alloc_block builder loc block 0
+        [ create_string builder loc block file;
+          create_int builder loc block line;
+          create_int builder loc block column;
+          create_int builder loc block end_column ]
+    | _, _ when List.mem_assoc name constant_primitives ->
+      create_coerce builder loc block
+        (create_int builder loc block (List.assoc name constant_primitives))
+        result_type
+    | _, _ when List.mem_assoc name simple_runtime_primitives ->
+      runtime (List.assoc name simple_runtime_primitives) values
+    | _, _ when Option.is_some (boxed_integer_primitive name) ->
+      runtime (Option.get (boxed_integer_primitive name)) values
+    | _, _ when String.starts_with ~prefix:"%caml_" name ->
+      runtime (String.sub name 1 (String.length name - 1)) values
+    | _, _ when String.starts_with ~prefix:"%" name ->
+      unsupported ~loc:error_loc "unsupported primitive %s" name
+    | _, _ ->
+      if
+        List.for_all is_value_repr
+          (prim.Primitive.prim_native_repr_res
+          :: prim.Primitive.prim_native_repr_args)
+      then runtime (Primitive.native_name prim) values
+      else if prim.Primitive.prim_arity <= 5
+      then runtime name values
+      else
+        unsupported ~loc:error_loc
+          "unsupported external %s with unboxed arguments" name)
+
+and field_get st loc block value index result_type =
+  let builder = st.builder in
+  if Type.equal (Value.get_type value)
+       (ocaml_record_type (OpBuilder.get_context builder))
+  then create_record_get builder loc block value index result_type
+  else create_block_get builder loc block value index result_type
+
+and compile_application st env block (expr : Typedtree.expression)
+    (func : Typedtree.expression) arg_exprs =
+  let builder = st.builder in
+  let loc = file_line_col_loc builder expr.exp_loc.loc_start in
+  let error_loc = expr.exp_loc in
+  let result_type = map_type st expr.exp_env expr.exp_type in
+  match func.exp_desc with
+  | Texp_ident { path; _ } -> (
+    match resolve_path env Value_component path with
+    | Some
+        (Direct_function
+          { name; mangled_name; param_types; result_type = callee_result })
+      when List.compare_lengths param_types arg_exprs = 0 ->
+      let args =
+        compile_right_to_left (compile_expr st env block) arg_exprs
+        |> List.map2
+             (fun ty arg -> create_coerce builder loc block arg ty)
+             param_types
+      in
+      create_coerce builder loc block
+        (create_call builder loc block None name mangled_name args
+           callee_result)
+        result_type
+    | Some _ ->
+      unsupported ~loc:error_loc "unsupported application of %s"
+        (Path.name path)
+    | None -> (
+      match Env.find_value_address path expr.exp_env with
+      | Env.Adot (Env.Aunit cu, _, _) ->
+        let args =
+          compile_right_to_left (compile_expr st env block) arg_exprs
         in
-        if not else_ok
+        let field_name = Path.last path in
+        create_call builder loc block
+          (Some (Compilation_unit.name_as_string cu))
+          field_name
+          (find_linkage_name cu field_name)
+          args result_type
+      | _ | (exception Not_found) ->
+        unsupported ~loc:error_loc "unsupported application of %s"
+          (Path.name path)))
+  | _ -> unsupported ~loc:error_loc "unsupported application"
+
+(* The arms of a match on [value]: [(pattern, guard, body)]. *)
+and compile_cases st env block ~(loc : Ocaml_location.t) value ~partial
+    ~result_type cases =
+  let builder = st.builder in
+  let mloc = file_line_col_loc builder loc.loc_start in
+  let rec chain block = function
+    | [] -> raise_match_failure st block ~loc
+    | (pat, guard, body) :: rest -> (
+      let arm b = compile_expr st (bind_pattern st env b pat value) b body in
+      let guard_test b =
+        Option.map
+          (fun guard ->
+            compile_expr st (bind_pattern st env b pat value) b guard)
+          guard
+      in
+      let exhaustive =
+        match rest, guard, (partial : Typedtree.partial) with
+        | [], None, Total -> true
+        | _ -> false
+      in
+      let cond =
+        if exhaustive
         then None
         else
-          Some
-            (with_block builder block (fun () ->
-                 Ocaml_ops.If_then_else_op.create_value builder ~cond:cond_val
-                   ~result_type ~then_region ~else_region loc))))
-  | Texp_record { fields; representation; extended_expression; _ } ->
-    (match representation with
-    | Types.Record_boxed _ -> ()
-    | _ ->
-      Ocaml_location.raise_errorf ~loc:expr.exp_loc
-        "unsupported record representation");
-    let ext_val_opt =
-      match extended_expression with
-      | Some (ext_expr, _, _) ->
-        compile_expr env builder module_block block created_externs ext_expr
-      | None -> None
-    in
-    let ctx = OpBuilder.get_context builder in
-    let sorted_fields =
-      Array.to_list fields
-      |> List.sort (fun (l1, _) (l2, _) ->
-          Int.compare l1.Types.lbl_pos l2.Types.lbl_pos)
-    in
-    let compiled_fields =
-      List.filter_map
-        (fun (lbl, def) ->
-          match def with
-          | Typedtree.Overridden (_, field_expr) ->
-            compile_expr env builder module_block block created_externs
-              field_expr
-          | Typedtree.Kept _ -> (
-            match ext_val_opt with
-            | Some ext_val ->
-              let index = Int64.of_int lbl.Types.lbl_pos in
-              let result_type =
-                map_ocaml_type_to_mlir ~ocaml_env:expr.exp_env ctx
-                  lbl.Types.lbl_arg
-              in
-              Some
-                (with_block builder block (fun () ->
-                     Ocaml_ops.Record_get_op.create_value builder ~index
-                       ~record:ext_val ~result_type loc))
-            | None -> None))
-        sorted_fields
-    in
-    Some
-      (with_block builder block (fun () ->
-           Ocaml_ops.Alloc_record_op.create_value builder
-             ~fields:compiled_fields loc))
-  | Texp_field (rec_expr, _sort, _lid, lbl, _boxing, _barrier) -> (
-    match
-      compile_expr env builder module_block block created_externs rec_expr
-    with
-    | None -> None
-    | Some rec_val -> (
-      let index = Int64.of_int lbl.Types.lbl_pos in
-      match lbl.Types.lbl_repres with
-      | Types.Record_boxed _ ->
-        let result_type =
-          map_ocaml_type_to_mlir ~ocaml_env:expr.exp_env
-            (OpBuilder.get_context builder)
-            expr.exp_type
-        in
-        Some
-          (with_block builder block (fun () ->
-               Ocaml_ops.Record_get_op.create_value builder ~index
-                 ~record:rec_val ~result_type loc))
-      | _ ->
-        Ocaml_location.raise_errorf ~loc:expr.exp_loc
-          "unsupported record representation"))
-  | Texp_setfield (rec_expr, _mode, _lid, lbl, val_expr) -> (
-    match
-      ( compile_expr env builder module_block block created_externs rec_expr,
-        compile_expr env builder module_block block created_externs val_expr )
-    with
-    | Some rec_val, Some value -> (
-      let index = Int64.of_int lbl.Types.lbl_pos in
-      match lbl.Types.lbl_repres with
-      | Types.Record_boxed _ ->
-        Some
-          (with_block builder block (fun () ->
-               Ocaml_ops.Record_set_op.create_value builder ~index
-                 ~record:rec_val ~value loc))
-      | _ ->
-        Ocaml_location.raise_errorf ~loc:expr.exp_loc
-          "unsupported record representation")
-    | _ -> None)
-  | Texp_while { wh_cond; wh_body; _ } -> (
-    let cond_region = Operation.Region.create () in
-    let cond_block = Operation.Block.create () in
-    Operation.Region.append_owned_block cond_region cond_block;
-    match
-      compile_expr env builder module_block cond_block created_externs wh_cond
-    with
-    | None -> None
-    | Some cond_val -> (
-      create_yield builder loc cond_block cond_val;
-      let body_region = Operation.Region.create () in
-      let body_block = Operation.Block.create () in
-      Operation.Region.append_owned_block body_region body_block;
-      match
-        compile_expr env builder module_block body_block created_externs wh_body
-      with
-      | None -> None
-      | Some _ ->
-        Some
-          (with_block builder block (fun () ->
-               Ocaml_ops.While_op.create_value builder ~cond_region ~body_region
-                 loc))))
-  | Texp_for { for_id; for_from; for_to; for_dir; for_body; _ } -> (
-    match
-      ( compile_expr env builder module_block block created_externs for_from,
-        compile_expr env builder module_block block created_externs for_to )
-    with
-    | Some lower_val, Some upper_val -> (
-      let ctx = OpBuilder.get_context builder in
-      let int_type = Ocaml_ops.int_type ctx in
-      let direction =
-        match for_dir with
-        | Asttypes.Upto -> "upto"
-        | Asttypes.Downto -> "downto"
+          conj st mloc block
+            [(fun b -> pattern_test st env b pat value); guard_test]
       in
-      let body_region = Operation.Region.create () in
-      let body_block =
-        Operation.Block.create_with_args ~arg_types:[int_type] ~loc
-      in
-      Operation.Region.append_owned_block body_region body_block;
-      let iv = Operation.Block.get_argument body_block 0 in
-      let loop_env = (Ident.name for_id, iv) :: env in
-      match
-        compile_expr loop_env builder module_block body_block created_externs
-          for_body
-      with
-      | None -> None
-      | Some _ ->
-        Some
-          (with_block builder block (fun () ->
-               Ocaml_ops.For_op.create_value builder ~direction ~lower:lower_val
-                 ~upper:upper_val ~body_region loc)))
-    | _ -> None)
-  | _ -> Ocaml_location.raise_errorf ~loc:expr.exp_loc "unsupported expression"
+      match cond with
+      | None -> arm block
+      | Some cond ->
+        create_if builder mloc block ~cond ~result_type ~then_:arm
+          ~else_:(fun b -> chain b rest))
+  in
+  chain block cases
+
+(* Structures *)
 
 (* [let f x y = body], with plain unlabelled parameters. Anything richer
    (labels, optional defaults, [function] cases) is left unsupported. *)
@@ -801,74 +1614,299 @@ let simple_function_binding (binding : Typedtree.value_binding) =
     else None
   | _ -> None
 
-let compile_function builder module_block created_externs id params
-    (body : Typedtree.expression) =
-  let ctx = builder.Builders.OpBuilder.ctx in
-  let loc = file_line_col_loc builder body.exp_loc.loc_start in
+let direct_function st id params (body : Typedtree.expression) =
   let param_types =
     List.map
       (fun (_, (pat : Typedtree.pattern)) ->
-        map_ocaml_type_to_mlir ~ocaml_env:pat.pat_env ctx pat.pat_type)
+        map_type st pat.pat_env pat.pat_type)
       params
-  in
-  let result_type =
-    map_ocaml_type_to_mlir ~ocaml_env:body.exp_env ctx body.exp_type
   in
   let mangled_name =
     Symbol.for_local_ident id |> Symbol.linkage_name |> Linkage_name.to_string
   in
-  let block =
-    create_function builder loc module_block (Ident.name id) mangled_name
-      param_types result_type
-  in
-  let env =
-    List.mapi
-      (fun i (param_id, _) ->
-        Ident.name param_id, Operation.Block.get_argument block i)
-      params
-  in
-  match compile_expr env builder module_block block created_externs body with
-  | Some value -> create_return builder loc block value
-  | None ->
-    Ocaml_location.raise_errorf ~loc:body.exp_loc "unsupported function body"
+  Direct_function
+    { name = Ident.name id;
+      mangled_name;
+      param_types;
+      result_type = map_type st body.exp_env body.exp_type
+    }
 
-let compile_structure builder module_block entry_block created_externs
-    (impl : Typedtree.implementation) =
-  let global_env = ref [] in
+let compile_function st env binding params (body : Typedtree.expression) =
+  match binding with
+  | Direct_function { name; mangled_name; param_types; result_type } ->
+    let loc = file_line_col_loc st.builder body.exp_loc.loc_start in
+    let block =
+      create_function st.builder loc st.module_block name mangled_name
+        param_types result_type
+    in
+    let env =
+      List.fold_left
+        (fun env (i, (param_id, pat)) ->
+          let arg = Operation.Block.get_argument block i in
+          let env = Ident.Map.add param_id (Local arg) env in
+          bind_checked st env block pat arg)
+        env
+        (List.mapi (fun i param -> i, param) params)
+    in
+    create_return st.builder loc block
+      (create_coerce st.builder loc block
+         (compile_expr st env block body)
+         result_type)
+  | _ -> unsupported ~loc:body.exp_loc "unsupported function"
+
+(* The module block layout: every structure-level value, module and
+   exception gets a field. Those of the unit's signature sit in [caml<Unit>]
+   at the positions native code uses; the others in a private block. *)
+type layout =
+  { unit_block : string;
+    private_block : string;
+    slots : global Ident.Tbl.t;
+    mutable private_fields : int;
+    exported_fields : int
+  }
+
+let runtime_components (sg : Types.signature) =
+  List.filter Includemod.is_runtime_component sg
+  |> List.mapi (fun pos (item : Types.signature_item) ->
+      match item with
+      | Sig_value (id, _, _) -> Some ((Value_component, Ident.name id), pos)
+      | Sig_module (id, _, _, _, _) ->
+        Some ((Module_component, Ident.name id), pos)
+      | Sig_typext (id, _, _, _) ->
+        Some ((Extension_component, Ident.name id), pos)
+      | _ -> None)
+  |> List.filter_map Fun.id
+
+let rec structure_module_expr (mexpr : Typedtree.module_expr) =
+  match mexpr.mod_desc with
+  | Tmod_structure str -> Some str
+  | Tmod_constraint (mexpr, _, _, _) -> structure_module_expr mexpr
+  | _ -> None
+
+let item_bound_idents (item : Typedtree.structure_item) =
+  match item.str_desc with
+  | Tstr_value (_, bindings) ->
+    List.map
+      (fun id -> Value_component, id)
+      (Typedtree.let_bound_idents bindings)
+  | Tstr_module { mb_id = Some id; mb_presence = Mp_present; _ } ->
+    [Module_component, id]
+  | Tstr_exception { tyexn_constructor = ext; _ } ->
+    [Extension_component, ext.ext_id]
+  | Tstr_typext { tyext_constructors; _ } ->
+    List.map
+      (fun (ext : Typedtree.extension_constructor) ->
+        Extension_component, ext.ext_id)
+      tyext_constructors
+  | _ -> []
+
+let compute_layout ~unit_block (impl : Typedtree.implementation) =
+  let exported = runtime_components impl.signature in
+  let layout =
+    { unit_block;
+      private_block = unit_block ^ "__mlir_private";
+      slots = Ident.Tbl.create 64;
+      private_fields = 0;
+      exported_fields =
+        List.length (List.filter Includemod.is_runtime_component impl.signature)
+    }
+  in
+  let last_definitions = Hashtbl.create 64 in
   List.iter
-    (fun (item : Typedtree.structure_item) ->
-      match item.str_desc with
-      | Tstr_eval (expr, _, _) ->
-        ignore
-          (compile_expr !global_env builder module_block entry_block
-             created_externs expr
-            : Value.t option)
-      | Tstr_value (_, bindings) ->
-        let new_bindings =
-          List.filter_map
-            (fun (binding : Typedtree.value_binding) ->
-              match simple_function_binding binding with
-              | Some (id, params, body) ->
-                compile_function builder module_block created_externs id params
-                  body;
-                None
-              | None -> (
-                match
-                  compile_expr !global_env builder module_block entry_block
-                    created_externs binding.vb_expr
-                with
-                | Some val_obj -> (
-                  match binding.vb_pat.pat_desc with
-                  | Tpat_var { id; _ } -> Some (Ident.name id, val_obj)
-                  | _ -> None)
-                | None -> None))
-            bindings
-        in
-        global_env := new_bindings @ !global_env
-      | _ -> ())
-    impl.structure.str_items
+    (fun item ->
+      List.iter
+        (fun (kind, id) ->
+          Hashtbl.replace last_definitions (kind, Ident.name id) id)
+        (item_bound_idents item))
+    impl.structure.str_items;
+  let private_slot () =
+    let index = layout.private_fields in
+    layout.private_fields <- index + 1;
+    { symbol = layout.private_block; index }
+  in
+  let rec visit ~top (str : Typedtree.structure) =
+    List.iter
+      (fun (item : Typedtree.structure_item) ->
+        List.iter
+          (fun (kind, id) ->
+            let key = kind, Ident.name id in
+            let slot =
+              match List.assoc_opt key exported with
+              | Some index
+                when top && Ident.same id (Hashtbl.find last_definitions key) ->
+                { symbol = unit_block; index }
+              | _ -> private_slot ()
+            in
+            Ident.Tbl.add layout.slots id slot)
+          (item_bound_idents item);
+        match item.str_desc with
+        | Tstr_module { mb_expr; _ } ->
+          Option.iter (visit ~top:false) (structure_module_expr mb_expr)
+        | _ -> ())
+      str.str_items
+  in
+  visit ~top:true impl.structure;
+  List.iter
+    (fun ((_, name), index) ->
+      let defined =
+        Ident.Tbl.fold
+          (fun _ slot defined ->
+            defined || (slot.symbol = unit_block && slot.index = index))
+          layout.slots false
+      in
+      if not defined
+      then
+        unsupported
+          ~loc:(Ocaml_location.in_file !Ocaml_location.input_name)
+          "no definition can be placed in the module block for %s" name)
+    exported;
+  layout
 
-let compile_from_typed ~module_name ~output_prefix ~ppf_dump _impl =
+let module_signature (mexpr : Typedtree.module_expr) =
+  match Mtype.scrape mexpr.mod_env mexpr.mod_type with
+  | Mty_signature sg -> sg
+  | _ -> unsupported ~loc:mexpr.mod_loc "unsupported module type"
+
+let rec compile_structure st layout ~prefix env block
+    (str : Typedtree.structure) =
+  List.fold_left
+    (fun (env, fields) (item : Typedtree.structure_item) ->
+      compile_structure_item st layout ~prefix env fields block item)
+    (env, []) str.str_items
+
+and compile_structure_item st layout ~prefix env fields block
+    (item : Typedtree.structure_item) =
+  let builder = st.builder in
+  let loc = file_line_col_loc builder item.str_loc.loc_start in
+  let error_loc = item.str_loc in
+  let define kind id binding (env, fields) =
+    Ident.Map.add id binding env, ((kind, Ident.name id), binding) :: fields
+  in
+  let store kind id value acc =
+    let slot = Ident.Tbl.find layout.slots id in
+    store_global st loc block slot value;
+    define kind id (Global slot) acc
+  in
+  let define_extension acc (ext : Typedtree.extension_constructor) =
+    let value =
+      match ext.ext_kind with
+      | Text_decl _ ->
+        create_exception_constructor st loc block
+          (prefix ^ "." ^ Ident.name ext.ext_id)
+      | Text_rebind (path, _) ->
+        extension_constructor_value st loc block (fst acc) ~error_loc path
+    in
+    store Extension_component ext.ext_id value acc
+  in
+  match item.str_desc with
+  | Tstr_eval (expr, _, _) ->
+    ignore (compile_expr st env block expr : Value.t);
+    env, fields
+  | Tstr_value (rec_flag, bindings) ->
+    let functions, values =
+      List.partition_map
+        (fun binding ->
+          match simple_function_binding binding with
+          | Some (id, params, body) ->
+            Either.Left (id, params, body, direct_function st id params body)
+          | None -> Either.Right binding)
+        bindings
+    in
+    (match rec_flag, values with
+    | Recursive, _ :: _ ->
+      unsupported ~loc:error_loc "recursive value definitions are not supported"
+    | _ -> ());
+    let with_functions =
+      List.fold_left
+        (fun acc (id, _, _, binding) -> define Value_component id binding acc)
+        (env, fields) functions
+    in
+    let body_env =
+      match rec_flag with Recursive -> fst with_functions | Nonrecursive -> env
+    in
+    List.iter
+      (fun (_, params, body, binding) ->
+        compile_function st body_env binding params body)
+      functions;
+    List.fold_left
+      (fun acc (binding : Typedtree.value_binding) ->
+        let bound =
+          bind_checked st env block binding.vb_pat
+            (compile_expr st env block binding.vb_expr)
+        in
+        List.fold_left
+          (fun acc id ->
+            match Ident.Map.find id bound with
+            | Local value -> store Value_component id value acc
+            | _ -> unsupported ~loc:error_loc "unsupported binding")
+          acc
+          (Typedtree.pat_bound_idents binding.vb_pat))
+      with_functions values
+  | Tstr_exception { tyexn_constructor = ext; _ } ->
+    define_extension (env, fields) ext
+  | Tstr_typext { tyext_constructors; _ } ->
+    List.fold_left define_extension (env, fields) tyext_constructors
+  | Tstr_module { mb_presence = Mp_absent; _ } -> env, fields
+  | Tstr_module { mb_id; mb_expr; _ } -> (
+    let prefix =
+      prefix ^ "." ^ Option.fold ~none:"_" ~some:Ident.name mb_id
+    in
+    let module_fields =
+      compile_module_expr st layout ~prefix env block mb_expr
+    in
+    match mb_id with
+    | None -> env, fields
+    | Some id ->
+      let ctx = OpBuilder.get_context builder in
+      let value_type = ocaml_value_type ctx in
+      let components =
+        List.map
+          (fun (key, _) ->
+            match List.assoc_opt key module_fields with
+            | Some (Direct_function _) ->
+              create_coerce builder loc block (create_unit builder loc block)
+                value_type
+            | Some binding ->
+              binding_value st loc block ~error_loc (snd key) binding value_type
+            | None ->
+              unsupported ~loc:error_loc "no definition for %s in %s" (snd key)
+                (Ident.name id))
+          (runtime_components (module_signature mb_expr))
+      in
+      let global = Ident.Tbl.find layout.slots id in
+      store_global st loc block global
+        (create_alloc_block builder loc block 0 components);
+      define Module_component id
+        (Structure { global; fields = module_fields })
+        (env, fields))
+  | Tstr_primitive _ | Tstr_type _ | Tstr_modtype _ | Tstr_class_type _
+  | Tstr_attribute _ | Tstr_jkind _
+  | Tstr_open { open_expr = { mod_desc = Tmod_ident _; _ }; _ } ->
+    env, fields
+  | Tstr_recmodule _ ->
+    unsupported ~loc:error_loc "recursive modules are not supported"
+  | Tstr_class _ -> unsupported ~loc:error_loc "classes are not supported"
+  | Tstr_include _ -> unsupported ~loc:error_loc "include is not supported"
+  | Tstr_open _ -> unsupported ~loc:error_loc "unsupported open"
+
+and compile_module_expr st layout ~prefix env block
+    (mexpr : Typedtree.module_expr) =
+  match mexpr.mod_desc with
+  | Tmod_structure str ->
+    snd (compile_structure st layout ~prefix env block str)
+  | Tmod_constraint (mexpr, _, _, _) ->
+    compile_module_expr st layout ~prefix env block mexpr
+  | Tmod_ident (path, _) -> (
+    match resolve_path env Module_component path with
+    | Some (Structure { fields; _ }) -> fields
+    | _ -> unsupported ~loc:mexpr.mod_loc "unsupported module alias")
+  | Tmod_functor _ | Tmod_apply _ | Tmod_apply_unit _ ->
+    unsupported ~loc:mexpr.mod_loc "functors are not supported"
+  | Tmod_unpack _ ->
+    unsupported ~loc:mexpr.mod_loc "first-class modules are not supported"
+
+let compile_from_typed ~module_name ~output_prefix ~ppf_dump
+    (impl : Typedtree.implementation) =
   Format.fprintf ppf_dump "Compiling module %s to MLIR\n%!" module_name;
   let ctx = MlirContext.create () in
   let raw_ctx = Bindings.Ir.mlir_context_ptr ctx.raw in
@@ -884,22 +1922,39 @@ let compile_from_typed ~module_name ~output_prefix ~ppf_dump _impl =
   let builder = OpBuilder.create ctx in
   let loc = OpBuilder.get_unknown_loc builder in
   (* Create ocaml.module operation as the top-level operation. *)
-  let region = Operation.Region.create () in
-  let block = Operation.Block.create () in
-  Operation.Region.append_owned_block region block;
+  let region, block = single_block_region loc in
   let ocaml_mod =
     Ocaml_ops.Module_op.create builder ~sym_name:module_name ~body:region loc
   in
-  let created_externs = ref StringSet.empty in
-  (* Create ocaml.entry operation *)
-  let entry_region = Operation.Region.create () in
-  let entry_block = Operation.Block.create () in
-  Operation.Region.append_owned_block entry_region entry_block;
+  let layout =
+    compute_layout
+      ~unit_block:(unit_symbol (Compilation_unit.get_current_exn ()))
+      impl
+  in
+  ignore
+    (with_block builder block (fun () ->
+         Ocaml_ops.Module_block_op.create builder ~symbol:layout.unit_block
+           ~fields:(Int64.of_int layout.exported_fields)
+           ~private_symbol:layout.private_block
+           ~private_fields:(Int64.of_int layout.private_fields)
+           loc)
+      : Operation.t);
+  let entry_region, entry_block = single_block_region loc in
   ignore
     (with_block builder block (fun () ->
          Ocaml_ops.Entry_op.create builder ~body:entry_region loc)
       : Operation.t);
-  compile_structure builder block entry_block created_externs _impl;
+  let st =
+    { builder;
+      module_block = block;
+      created_externs = ref StringSet.empty;
+      module_name
+    }
+  in
+  ignore
+    (compile_structure st layout ~prefix:module_name Ident.Map.empty
+       entry_block impl.structure
+      : env * _);
   let oc = open_out (output_prefix ^ ".mlir") in
   output_string oc (Operation.to_string ~debug_info:true ocaml_mod);
   close_out oc;

@@ -15,23 +15,44 @@ let%expect_test "extern call assignment" =
   [%expect
     {|
     ocaml.module @Extern_call_assign {
+      ocaml.module_block "camlExtern_call_assign"(1), "camlExtern_call_assign__mlir_private"(0) loc(#loc)
       ocaml.entry {
         %0 = ocaml.constant "Hello from C puts!" : !ocaml.string loc(#loc1)
-        %1 = ocaml.extern_call @puts(%0) : (!ocaml.string) -> !ocaml.int loc(#loc2)
-        %2 = ocaml.extern_call @puts_int(%1) : (!ocaml.int) -> !ocaml.unit loc(#loc3)
+        %1 = ocaml.extern_call @caml_puts(%0) : (!ocaml.string) -> !ocaml.int loc(#loc2)
+        %2 = ocaml.global "camlExtern_call_assign" : !ocaml.value loc(#loc3)
+        %3 = ocaml.block_set %2[0] = %1 {initialize} : !ocaml.value, !ocaml.int -> !ocaml.unit loc(#loc3)
+        %4 = ocaml.global "camlExtern_call_assign" : !ocaml.value loc(#loc4)
+        %5 = ocaml.block_get %4[0] : !ocaml.value -> !ocaml.int loc(#loc4)
+        %6 = ocaml.extern_call @caml_puts_int(%5) : (!ocaml.int) -> !ocaml.unit loc(#loc5)
       } loc(#loc)
-      ocaml.extern @puts {target = "caml_puts"} : (!ocaml.string) -> !ocaml.int loc(#loc2)
-      ocaml.extern @puts_int {target = "caml_puts_int"} : (!ocaml.int) -> !ocaml.unit loc(#loc3)
+      ocaml.extern @caml_puts {target = "caml_puts"} : (!ocaml.string) -> !ocaml.int loc(#loc2)
+      ocaml.extern @caml_puts_int {target = "caml_puts_int"} : (!ocaml.int) -> !ocaml.unit loc(#loc5)
     } loc(#loc)
     #loc = loc(unknown)
     #loc1 = loc("extern_call_assign.ml":4:18)
     #loc2 = loc("extern_call_assign.ml":4:13)
-    #loc3 = loc("extern_call_assign.ml":5:14)
+    #loc3 = loc("extern_call_assign.ml":4:5)
+    #loc4 = loc("extern_call_assign.ml":5:23)
+    #loc5 = loc("extern_call_assign.ml":5:14)
     |}];
   verify_std_mlir t;
   [%expect
     {|
     module {
+      llvm.mlir.global external @camlExtern_call_assign__mlir_block(dense<[1792, 1]> : tensor<2xi64>) {addr_space = 0 : i32} : !llvm.array<2 x i64>
+      llvm.mlir.alias external @camlExtern_call_assign : i64 {
+        %0 = llvm.mlir.addressof @camlExtern_call_assign__mlir_block : !llvm.ptr
+        %1 = llvm.getelementptr %0[8] : (!llvm.ptr) -> !llvm.ptr, i8
+        llvm.return %1 : !llvm.ptr
+      }
+      llvm.mlir.global external @camlExtern_call_assign__gc_roots() {addr_space = 0 : i32} : !llvm.array<2 x ptr> {
+        %0 = llvm.mlir.zero : !llvm.ptr
+        %1 = llvm.mlir.addressof @camlExtern_call_assign : !llvm.ptr
+        %2 = llvm.mlir.undef : !llvm.array<2 x ptr>
+        %3 = llvm.insertvalue %1, %2[0] : !llvm.array<2 x ptr>
+        %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
+        llvm.return %4 : !llvm.array<2 x ptr>
+      }
       llvm.func @camlExtern_call_assign__entry() -> i64 {
         %0 = llvm.mlir.addressof @camlExtern_call_assign.1 : !llvm.ptr
         %1 = llvm.getelementptr %0[8] : (!llvm.ptr) -> !llvm.ptr, i8
@@ -45,25 +66,31 @@ let%expect_test "extern call assignment" =
         %9 = llvm.mlir.constant(0 : i64) : i64
         %10 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
         %11 = llvm.call %10(%4, %7, %8, %9, %1) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, !llvm.ptr) -> i64
-        %12 = llvm.mlir.addressof @caml_state : !llvm.ptr
-        %13 = llvm.load %12 : !llvm.ptr -> !llvm.ptr
-        %14 = llvm.ptrtoint %13 : !llvm.ptr to i64
-        %15 = llvm.getelementptr %13[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %16 = llvm.load %15 : !llvm.ptr -> !llvm.ptr
-        %17 = llvm.ptrtoint %16 : !llvm.ptr to i64
-        %18 = llvm.mlir.addressof @caml_puts_int : !llvm.ptr
-        %19 = llvm.mlir.constant(0 : i64) : i64
-        %20 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
-        %21 = llvm.call %20(%14, %17, %18, %19, %11) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, i64) -> i64
-        %22 = llvm.mlir.constant(1 : i64) : i64
-        llvm.return %22 : i64
+        %12 = llvm.mlir.addressof @camlExtern_call_assign : !llvm.ptr
+        %13 = llvm.getelementptr %12[0] : (!llvm.ptr) -> !llvm.ptr, i64
+        llvm.store %11, %13 : i64, !llvm.ptr
+        %14 = llvm.mlir.constant(1 : i64) : i64
+        %15 = llvm.mlir.addressof @camlExtern_call_assign : !llvm.ptr
+        %16 = llvm.getelementptr %15[0] : (!llvm.ptr) -> !llvm.ptr, i64
+        %17 = llvm.load %16 : !llvm.ptr -> i64
+        %18 = llvm.mlir.addressof @caml_state : !llvm.ptr
+        %19 = llvm.load %18 : !llvm.ptr -> !llvm.ptr
+        %20 = llvm.ptrtoint %19 : !llvm.ptr to i64
+        %21 = llvm.getelementptr %19[8] : (!llvm.ptr) -> !llvm.ptr, i8
+        %22 = llvm.load %21 : !llvm.ptr -> !llvm.ptr
+        %23 = llvm.ptrtoint %22 : !llvm.ptr to i64
+        %24 = llvm.mlir.addressof @caml_puts_int : !llvm.ptr
+        %25 = llvm.mlir.constant(0 : i64) : i64
+        %26 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
+        %27 = llvm.call %26(%20, %23, %24, %25, %17) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, i64) -> i64
+        %28 = llvm.mlir.constant(1 : i64) : i64
+        llvm.return %28 : i64
       }
       llvm.mlir.global external constant @camlExtern_call_assign.1("\FC\0F\00\00\00\00\00\00Hello from C puts!\00\00\00\00\00\05") {addr_space = 0 : i32}
       llvm.func @caml_puts(!llvm.ptr) -> i64
       llvm.mlir.global external thread_local @caml_state() {addr_space = 0 : i32} : !llvm.ptr
       llvm.func @caml_c_call(i64, i64, !llvm.ptr, i64) -> i64
       llvm.func @caml_puts_int(i64) -> i64
-      llvm.mlir.global external @camlExtern_call_assign__gc_roots(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlExtern_call_assign__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlExtern_call_assign__data_end(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlExtern_call_assign__code_begin(0 : i64) {addr_space = 0 : i32} : i64
@@ -76,13 +103,16 @@ let%expect_test "extern call assignment" =
     ; ModuleID = 'extern_call_assign.ml'
     source_filename = "extern_call_assign.ml"
 
+    @camlExtern_call_assign__mlir_block = global [2 x i64] [i64 1792, i64 1]
+    @camlExtern_call_assign__gc_roots = global [2 x ptr] [ptr @camlExtern_call_assign, ptr null]
     @camlExtern_call_assign.1 = constant [32 x i8] c"\FC\0F\00\00\00\00\00\00Hello from C puts!\00\00\00\00\00\05"
     @caml_state = external thread_local global ptr
-    @camlExtern_call_assign__gc_roots = global i64 0
     @camlExtern_call_assign__data_begin = global i64 0
     @camlExtern_call_assign__data_end = global i64 0
     @camlExtern_call_assign__code_begin = global i64 0
     @camlExtern_call_assign__code_end = global i64 0
+
+    @camlExtern_call_assign = alias i64, getelementptr inbounds nuw (i8, ptr @camlExtern_call_assign__mlir_block, i64 8)
 
     define i64 @camlExtern_call_assign__entry() {
       %1 = load ptr, ptr @caml_state, align 8
@@ -91,12 +121,14 @@ let%expect_test "extern call assignment" =
       %4 = load ptr, ptr %3, align 8
       %5 = ptrtoint ptr %4 to i64
       %6 = call cc129 i64 @caml_c_call(i64 %2, i64 %5, ptr @caml_puts, i64 0, ptr getelementptr inbounds nuw (i8, ptr @camlExtern_call_assign.1, i64 8))
-      %7 = load ptr, ptr @caml_state, align 8
-      %8 = ptrtoint ptr %7 to i64
-      %9 = getelementptr i8, ptr %7, i32 8
-      %10 = load ptr, ptr %9, align 8
-      %11 = ptrtoint ptr %10 to i64
-      %12 = call cc129 i64 @caml_c_call(i64 %8, i64 %11, ptr @caml_puts_int, i64 0, i64 %6)
+      store i64 %6, ptr @camlExtern_call_assign, align 4
+      %7 = load i64, ptr @camlExtern_call_assign, align 4
+      %8 = load ptr, ptr @caml_state, align 8
+      %9 = ptrtoint ptr %8 to i64
+      %10 = getelementptr i8, ptr %8, i32 8
+      %11 = load ptr, ptr %10, align 8
+      %12 = ptrtoint ptr %11 to i64
+      %13 = call cc129 i64 @caml_c_call(i64 %9, i64 %12, ptr @caml_puts_int, i64 0, i64 %7)
       ret i64 1
     }
 
@@ -129,6 +161,7 @@ let%expect_test "extern call helpers" =
   [%expect
     {|
     ocaml.module @Extern_call_helpers {
+      ocaml.module_block "camlExtern_call_helpers"(0), "camlExtern_call_helpers__mlir_private"(0) loc(#loc)
       ocaml.entry {
         %0 = ocaml.constant "Hello, MLIR!" : !ocaml.string loc(#loc1)
         %1 = ocaml.extern_call @print_str(%0) : (!ocaml.string) -> !ocaml.unit loc(#loc2)
@@ -152,6 +185,20 @@ let%expect_test "extern call helpers" =
   [%expect
     {|
     module {
+      llvm.mlir.global external @camlExtern_call_helpers__mlir_block(dense<768> : tensor<1xi64>) {addr_space = 0 : i32} : !llvm.array<1 x i64>
+      llvm.mlir.alias external @camlExtern_call_helpers : i64 {
+        %0 = llvm.mlir.addressof @camlExtern_call_helpers__mlir_block : !llvm.ptr
+        %1 = llvm.getelementptr %0[8] : (!llvm.ptr) -> !llvm.ptr, i8
+        llvm.return %1 : !llvm.ptr
+      }
+      llvm.mlir.global external @camlExtern_call_helpers__gc_roots() {addr_space = 0 : i32} : !llvm.array<2 x ptr> {
+        %0 = llvm.mlir.zero : !llvm.ptr
+        %1 = llvm.mlir.addressof @camlExtern_call_helpers : !llvm.ptr
+        %2 = llvm.mlir.undef : !llvm.array<2 x ptr>
+        %3 = llvm.insertvalue %1, %2[0] : !llvm.array<2 x ptr>
+        %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
+        llvm.return %4 : !llvm.array<2 x ptr>
+      }
       llvm.func @camlExtern_call_helpers__entry() -> i64 {
         %0 = llvm.mlir.addressof @camlExtern_call_helpers.1 : !llvm.ptr
         %1 = llvm.getelementptr %0[8] : (!llvm.ptr) -> !llvm.ptr, i8
@@ -188,7 +235,6 @@ let%expect_test "extern call helpers" =
       llvm.mlir.global external thread_local @caml_state() {addr_space = 0 : i32} : !llvm.ptr
       llvm.func @caml_c_call(i64, i64, !llvm.ptr, i64) -> i64
       llvm.func @print_int(i64) -> i64
-      llvm.mlir.global external @camlExtern_call_helpers__gc_roots(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlExtern_call_helpers__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlExtern_call_helpers__data_end(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlExtern_call_helpers__code_begin(0 : i64) {addr_space = 0 : i32} : i64
@@ -201,13 +247,16 @@ let%expect_test "extern call helpers" =
     ; ModuleID = 'extern_call_helpers.ml'
     source_filename = "extern_call_helpers.ml"
 
+    @camlExtern_call_helpers__mlir_block = global [1 x i64] [i64 768]
+    @camlExtern_call_helpers__gc_roots = global [2 x ptr] [ptr @camlExtern_call_helpers, ptr null]
     @camlExtern_call_helpers.1 = constant [24 x i8] c"\FC\0B\00\00\00\00\00\00Hello, MLIR!\00\00\00\03"
     @caml_state = external thread_local global ptr
-    @camlExtern_call_helpers__gc_roots = global i64 0
     @camlExtern_call_helpers__data_begin = global i64 0
     @camlExtern_call_helpers__data_end = global i64 0
     @camlExtern_call_helpers__code_begin = global i64 0
     @camlExtern_call_helpers__code_end = global i64 0
+
+    @camlExtern_call_helpers = alias i64, getelementptr inbounds nuw (i8, ptr @camlExtern_call_helpers__mlir_block, i64 8)
 
     define i64 @camlExtern_call_helpers__entry() {
       %1 = load ptr, ptr @caml_state, align 8

@@ -18,13 +18,14 @@ let%expect_test "for_upto_ir" =
     {|
     #loc1 = loc("for_upto_ir.ml":5:7)
     ocaml.module @For_upto_ir {
+      ocaml.module_block "camlFor_upto_ir"(1), "camlFor_upto_ir__mlir_private"(0) loc(#loc)
       ocaml.entry {
       } loc(#loc)
       ocaml.function @test("camlFor_upto_ir__test_5") : (!ocaml.unit) -> !ocaml.unit {
       ^bb0(%arg0: !ocaml.unit loc("for_upto_ir.ml":5:7)):
-        %0 = ocaml.constant 0 : !ocaml.int loc(#loc2)
-        %1 = ocaml.constant 3 : !ocaml.int loc(#loc3)
-        %2 = ocaml.for %0 to %1 dir "upto" : !ocaml.int, !ocaml.int -> !ocaml.unit {
+        %0 = ocaml.constant 3 : !ocaml.int loc(#loc2)
+        %1 = ocaml.constant 0 : !ocaml.int loc(#loc3)
+        %2 = ocaml.for %1 to %0 dir "upto" : !ocaml.int, !ocaml.int -> !ocaml.unit {
         ^bb0(%arg1: !ocaml.int loc("for_upto_ir.ml":5:7)):
           %3 = ocaml.extern_call @print_int(%arg1) : (!ocaml.int) -> !ocaml.unit loc(#loc4)
         } loc(#loc1)
@@ -33,8 +34,8 @@ let%expect_test "for_upto_ir" =
       ocaml.extern @print_int {target = "print_int"} : (!ocaml.int) -> !ocaml.unit loc(#loc4)
     } loc(#loc)
     #loc = loc(unknown)
-    #loc2 = loc("for_upto_ir.ml":5:15)
-    #loc3 = loc("for_upto_ir.ml":5:20)
+    #loc2 = loc("for_upto_ir.ml":5:20)
+    #loc3 = loc("for_upto_ir.ml":5:15)
     #loc4 = loc("for_upto_ir.ml":6:9)
     |}];
   verify_llvm t;
@@ -43,12 +44,15 @@ let%expect_test "for_upto_ir" =
     ; ModuleID = 'for_upto_ir.ml'
     source_filename = "for_upto_ir.ml"
 
+    @camlFor_upto_ir__mlir_block = global [2 x i64] [i64 1792, i64 1]
+    @camlFor_upto_ir__gc_roots = global [2 x ptr] [ptr @camlFor_upto_ir, ptr null]
     @caml_state = external thread_local global ptr
-    @camlFor_upto_ir__gc_roots = global i64 0
     @camlFor_upto_ir__data_begin = global i64 0
     @camlFor_upto_ir__data_end = global i64 0
     @camlFor_upto_ir__code_begin = global i64 0
     @camlFor_upto_ir__code_end = global i64 0
+
+    @camlFor_upto_ir = alias i64, getelementptr inbounds nuw (i8, ptr @camlFor_upto_ir__mlir_block, i64 8)
 
     define i64 @camlFor_upto_ir__entry() {
       ret i64 1

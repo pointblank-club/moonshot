@@ -16,6 +16,7 @@ let pattern_table :
     [ Lower_constants.patterns;
       Lower_arith.patterns;
       Lower_blocks.patterns;
+      Lower_data.patterns;
       Lower_calls.patterns;
       Lower_control_flow.patterns ];
   tbl

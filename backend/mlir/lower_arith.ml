@@ -59,6 +59,27 @@ module Binop_op : PATTERN = struct
     Llvm_ops.Add_op.create_value builder ~lhs:shifted ~rhs:one ~result_type:i64
       loc
 
+  let lower_mod builder loc lhs rhs =
+    let i64 = i64_ty builder in
+    let one = llvm_i64_const builder loc 1L in
+    let lhs_u =
+      Llvm_ops.Ashr_op.create_value builder ~lhs ~rhs:one ~result_type:i64 loc
+    in
+    let rhs_u =
+      Llvm_ops.Ashr_op.create_value builder ~lhs:rhs ~rhs:one ~result_type:i64
+        loc
+    in
+    let rem =
+      Llvm_ops.Srem_op.create_value builder ~lhs:lhs_u ~rhs:rhs_u
+        ~result_type:i64 loc
+    in
+    let shifted =
+      Llvm_ops.Shl_op.create_value builder ~lhs:rem ~rhs:one ~result_type:i64
+        loc
+    in
+    Llvm_ops.Add_op.create_value builder ~lhs:shifted ~rhs:one ~result_type:i64
+      loc
+
   let lower_land builder loc lhs rhs =
     Llvm_ops.And_op.create_value builder ~lhs ~rhs ~result_type:(i64_ty builder)
       loc
@@ -122,6 +143,7 @@ module Binop_op : PATTERN = struct
     | Sub -> lower_sub builder loc lhs rhs
     | Mul -> lower_mul builder loc lhs rhs
     | Div -> lower_div builder loc lhs rhs
+    | Mod -> lower_mod builder loc lhs rhs
     | Land -> lower_land builder loc lhs rhs
     | Lor -> lower_lor builder loc lhs rhs
     | Lxor -> lower_lxor builder loc lhs rhs

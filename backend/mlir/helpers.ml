@@ -25,6 +25,7 @@ let convert_type ctx ty =
     || Type.equal ty (Ocaml_ops.array_type ctx)
     || Type.equal ty (Ocaml_ops.float_array_type ctx)
     || Type.equal ty (Ocaml_ops.record_type ctx)
+    || Type.equal ty (Ocaml_ops.value_type ctx)
   then llvm_ptr_type ctx
   else Type.i64 ctx
 
@@ -142,7 +143,7 @@ let create_llvm_cond_br builder loc ~cond ~true_dest ~true_operands ~false_dest
     ~successors:[true_dest; false_dest] "llvm.cond_br" loc
   |> ignore
 
-let create_llvm_call builder loc ?callee ~args ~result_type () =
+let create_llvm_call_op builder loc ?callee ~args ~results () =
   let ctx = OpBuilder.get_context builder in
   let cconv = Attribute.parse ctx "#llvm.cconv<ccc>" in
   let tail_call_kind = Attribute.parse ctx "#llvm.tailcallkind<none>" in
@@ -166,11 +167,17 @@ let create_llvm_call builder loc ?callee ~args ~result_type () =
           (OpBuilder.get_named_attr builder "op_bundle_sizes" op_bundle_sizes);
         Some (OpBuilder.get_named_attr builder "operandSegmentSizes" segs) ]
   in
-  let op =
-    OpBuilder.create_op builder ~attrs ~operands:args ~results:[result_type]
-      "llvm.call" loc
-  in
-  Operation.get_result op 0
+  OpBuilder.create_op builder ~attrs ~operands:args ~results "llvm.call" loc
+
+let create_llvm_call builder loc ?callee ~args ~result_type () =
+  Operation.get_result
+    (create_llvm_call_op builder loc ?callee ~args ~results:[result_type] ())
+    0
+
+let create_llvm_void_call builder loc ~callee ~args =
+  ignore
+    (create_llvm_call_op builder loc ~callee ~args ~results:[] ()
+      : Operation.t)
 
 let llvm_type_to_string ctx ty =
   if Type.equal ty (Type.i64 ctx)
@@ -221,7 +228,7 @@ let emit_gc_globals state builder loc =
         (Llvm_ops.Global_op.create builder ~global_type ~sym_name ~linkage
            ~value:zero ~addr_space ~visibility_ ~initializer_ loc
           : Operation.t))
-    ["gc_roots"; "data_begin"; "data_end"; "code_begin"; "code_end"];
+    ["data_begin"; "data_end"; "code_begin"; "code_end"];
   Option.iter (OpBuilder.set_insertion_point_to_end builder) saved_block
 
 let unbox_if_ptr builder loc v =

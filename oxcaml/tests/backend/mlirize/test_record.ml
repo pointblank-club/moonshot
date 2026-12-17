@@ -18,6 +18,7 @@ let%expect_test "record_boxed_ir" =
     {|
     #loc1 = loc("record_boxed_ir.ml":5:7)
     ocaml.module @Record_boxed_ir {
+      ocaml.module_block "camlRecord_boxed_ir"(1), "camlRecord_boxed_ir__mlir_private"(0) loc(#loc)
       ocaml.entry {
       } loc(#loc)
       ocaml.function @test("camlRecord_boxed_ir__test_9") : (!ocaml.unit) -> !ocaml.int {
@@ -45,11 +46,14 @@ let%expect_test "record_boxed_ir" =
     ; ModuleID = 'record_boxed_ir.ml'
     source_filename = "record_boxed_ir.ml"
 
-    @camlRecord_boxed_ir__gc_roots = global i64 0
+    @camlRecord_boxed_ir__mlir_block = global [2 x i64] [i64 1792, i64 1]
+    @camlRecord_boxed_ir__gc_roots = global [2 x ptr] [ptr @camlRecord_boxed_ir, ptr null]
     @camlRecord_boxed_ir__data_begin = global i64 0
     @camlRecord_boxed_ir__data_end = global i64 0
     @camlRecord_boxed_ir__code_begin = global i64 0
     @camlRecord_boxed_ir__code_end = global i64 0
+
+    @camlRecord_boxed_ir = alias i64, getelementptr inbounds nuw (i8, ptr @camlRecord_boxed_ir__mlir_block, i64 8)
 
     define i64 @camlRecord_boxed_ir__entry() {
       ret i64 1

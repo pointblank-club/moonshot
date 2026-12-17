@@ -47,3 +47,20 @@ __asm__(".globl caml_c_call\n"
 /* Mock domain state and thread-local caml_state pointer for tests */
 static caml_domain_state mock_domain_state;
 __thread caml_domain_state *caml_state = &mock_domain_state;
+
+/* Stand-ins for the runtime's write barriers: without the runtime there is no
+   minor heap to remember stores into. */
+void caml_initialize(value *fp, value v) { *fp = v; }
+
+void caml_modify(value *fp, value v) { *fp = v; }
+
+/* The runtime's checked array accesses, only reached out of bounds. */
+value caml_array_get(value array, value index) {
+  fprintf(stderr, "index out of bounds\n");
+  exit(2);
+}
+
+value caml_array_set(value array, value index, value v) {
+  fprintf(stderr, "index out of bounds\n");
+  exit(2);
+}

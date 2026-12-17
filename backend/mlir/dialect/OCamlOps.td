@@ -124,7 +124,8 @@ def BinOpKind : I64EnumAttr<"BinOpKind", "OCaml binary operator", [
   I64EnumAttrCase<"Lxor", 6, "lxor">,
   I64EnumAttrCase<"Lsl", 7, "lsl">,
   I64EnumAttrCase<"Lsr", 8, "lsr">,
-  I64EnumAttrCase<"Asr", 9, "asr">
+  I64EnumAttrCase<"Asr", 9, "asr">,
+  I64EnumAttrCase<"Mod", 10, "mod">
 ]>;
 
 def BinOp : OCaml_Op<"binop"> {
@@ -286,5 +287,84 @@ def WhileOp : OCaml_Op<"while", [NoTerminator]> {
   let assemblyFormat =
       "attr-dict `:` type($result) `cond` $cond_region `do` $body_region";
   let hasVerifier = 1;
+}
+
+def ModuleBlockOp : OCaml_Op<"module_block"> {
+  let summary = "Defines the static module block of the compilation unit";
+  let description = [{
+    Defines `symbol` as a statically allocated block of `fields` fields,
+    holding the unit's runtime components at the positions native ocamlopt
+    gives them, and `private_symbol` as a block of `private_fields` fields
+    for the structure-level values that are not exported. Both blocks start
+    out filled with `()` and are registered as GC roots of the unit.
+  }];
+  let arguments = (ins StrAttr:$symbol, I64Attr:$fields,
+                       StrAttr:$private_symbol, I64Attr:$private_fields);
+  let assemblyFormat =
+      "$symbol `(` $fields `)` `,` $private_symbol `(` $private_fields `)` "
+      "attr-dict";
+}
+
+def GlobalOp : OCaml_Op<"global", [Pure]> {
+  let summary = "A statically allocated OCaml value, referenced by symbol";
+  let arguments = (ins StrAttr:$symbol);
+  let results = (outs ValueType:$result);
+  let assemblyFormat = "$symbol attr-dict `:` type($result)";
+}
+
+def AllocBlockOp : OCaml_Op<"alloc_block"> {
+  let summary = "Allocates an OCaml block with the given tag and fields";
+  let arguments = (ins I64Attr:$tag, Variadic<Ocaml_Type>:$fields);
+  let results = (outs ValueType:$result);
+  let assemblyFormat =
+      "$tag `(` $fields `)` attr-dict `:` functional-type($fields, results)";
+}
+
+def BlockGetOp : OCaml_Op<"block_get"> {
+  let summary = "Reads a field of an OCaml block";
+  let arguments = (ins Ocaml_Type:$block, I64Attr:$index);
+  let results = (outs Ocaml_Type:$result);
+  let assemblyFormat =
+      "$block `[` $index `]` attr-dict `:` type($block) `->` type($result)";
+}
+
+def BlockSetOp : OCaml_Op<"block_set"> {
+  let summary = "Writes a field of an OCaml block";
+  let description = [{
+    Stores `value` into field `index` of `block` through the runtime's write
+    barrier: `caml_initialize` when `initialize` is set (first write of a
+    field that holds no value yet), `caml_modify` otherwise.
+  }];
+  let arguments = (ins Ocaml_Type:$block, I64Attr:$index, Ocaml_Type:$value,
+                       UnitAttr:$initialize);
+  let results = (outs UnitType:$result);
+  let assemblyFormat =
+      "$block `[` $index `]` `=` $value attr-dict `:` type($block) `,` "
+      "type($value) `->` type($result)";
+}
+
+def IsIntOp : OCaml_Op<"is_int", [Pure]> {
+  let summary = "Tests whether an OCaml value is an immediate";
+  let arguments = (ins ValueType:$value);
+  let results = (outs BoolType:$result);
+  let assemblyFormat = "$value attr-dict `:` type($value) `->` type($result)";
+}
+
+def GetTagOp : OCaml_Op<"get_tag"> {
+  let summary = "Reads the tag of an OCaml block as a tagged int";
+  let arguments = (ins ValueType:$value);
+  let results = (outs IntType:$result);
+  let assemblyFormat = "$value attr-dict `:` type($value) `->` type($result)";
+}
+
+def CoerceOp : OCaml_Op<"coerce", [Pure]> {
+  let summary = "Reinterprets an OCaml value at another OCaml type";
+  let description = [{
+    Changes the static type of a value without changing its machine
+    representation, e.g. between `!ocaml.value` and a concrete type.
+  }];
+  let arguments = (ins Ocaml_Type:$value);
+  let results = (outs Ocaml_Type:$result);
+  let assemblyFormat = "$value attr-dict `:` type($value) `->` type($result)";
 }
 #endif // OCAML_OPS

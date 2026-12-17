@@ -793,6 +793,7 @@
   lower_constants
   lower_arith
   lower_blocks
+  lower_data
   lower_calls
   lower_control_flow
   lower_to_llvm
@@ -829,6 +830,7 @@
   lower_constants
   lower_arith
   lower_blocks
+  lower_data
   lower_calls
   lower_control_flow
   lower_to_llvm
@@ -862,6 +864,7 @@
   lower_constants
   lower_arith
   lower_blocks
+  lower_data
   lower_calls
   lower_control_flow
   lower_to_llvm

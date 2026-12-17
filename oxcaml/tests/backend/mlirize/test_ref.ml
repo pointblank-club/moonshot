@@ -22,6 +22,7 @@ let%expect_test "ref_basic_ir" =
     {|
     #loc1 = loc("ref_basic_ir.ml":8:7)
     ocaml.module @Ref_basic_ir {
+      ocaml.module_block "camlRef_basic_ir"(1), "camlRef_basic_ir__mlir_private"(0) loc(#loc)
       ocaml.entry {
       } loc(#loc)
       ocaml.function @test("camlRef_basic_ir__test_10") : (!ocaml.unit) -> !ocaml.int {
@@ -47,11 +48,14 @@ let%expect_test "ref_basic_ir" =
     ; ModuleID = 'ref_basic_ir.ml'
     source_filename = "ref_basic_ir.ml"
 
-    @camlRef_basic_ir__gc_roots = global i64 0
+    @camlRef_basic_ir__mlir_block = global [2 x i64] [i64 1792, i64 1]
+    @camlRef_basic_ir__gc_roots = global [2 x ptr] [ptr @camlRef_basic_ir, ptr null]
     @camlRef_basic_ir__data_begin = global i64 0
     @camlRef_basic_ir__data_end = global i64 0
     @camlRef_basic_ir__code_begin = global i64 0
     @camlRef_basic_ir__code_end = global i64 0
+
+    @camlRef_basic_ir = alias i64, getelementptr inbounds nuw (i8, ptr @camlRef_basic_ir__mlir_block, i64 8)
 
     define i64 @camlRef_basic_ir__entry() {
       ret i64 1
