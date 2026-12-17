@@ -1909,6 +1909,11 @@ let compile_from_typed ~module_name ~output_prefix ~ppf_dump
     (impl : Typedtree.implementation) =
   Format.fprintf ppf_dump "Compiling module %s to MLIR\n%!" module_name;
   let ctx = MlirContext.create () in
+  (* The context is destroyed when [ctx] is finalised, while the IR built from
+     it is still in use: keep [ctx] alive until the object file is written. *)
+  Fun.protect ~finally:(fun () ->
+      ignore (Sys.opaque_identity ctx : MlirContext.t))
+  @@ fun () ->
   let raw_ctx = Bindings.Ir.mlir_context_ptr ctx.raw in
   (* Register custom ocaml dialect on the context *)
   Caml_bindings.register_ocaml_dialect raw_ctx;
