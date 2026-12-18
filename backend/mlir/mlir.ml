@@ -1097,6 +1097,24 @@ let simple_runtime_primitives =
     "%bswap_int64", "caml_int64_bswap";
     "%bswap_native", "caml_nativeint_bswap" ]
 
+(* Bigarray accesses, through the runtime functions native code calls when the
+   kind or layout of the bigarray is not known statically. *)
+let bigarray_access_primitives =
+  List.concat_map
+    (fun float32 ->
+      List.concat_map
+        (fun unsafe ->
+          List.concat_map
+            (fun dims ->
+              let access prim runtime =
+                ( Printf.sprintf "%%caml_ba_%s%s%s_%d" float32 unsafe prim dims,
+                  Printf.sprintf "caml_ba_%s%s_%d" float32 runtime dims )
+              in
+              [access "ref" "get"; access "set" "set"])
+            [1; 2; 3])
+        [""; "unsafe_"])
+    [""; "float32_"]
+
 (* Compile-time constants of [Pctconst]. *)
 let constant_primitives =
   [ "%word_size", 64;
@@ -1886,6 +1904,8 @@ and compile_primitive st env block (expr : Typedtree.expression) prim
       runtime (List.assoc name simple_runtime_primitives) values
     | _, _ when Option.is_some (boxed_integer_primitive name) ->
       runtime (Option.get (boxed_integer_primitive name)) values
+    | _, _ when List.mem_assoc name bigarray_access_primitives ->
+      runtime (List.assoc name bigarray_access_primitives) values
     | _, _ when String.starts_with ~prefix:"%caml_" name ->
       runtime (String.sub name 1 (String.length name - 1)) values
     | _, _ when String.starts_with ~prefix:"%" name ->

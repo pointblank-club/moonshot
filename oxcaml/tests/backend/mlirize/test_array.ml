@@ -2053,3 +2053,43 @@ let%expect_test "float_array_execution_and_print" =
     1.5
     11.5
     |}]
+
+let%expect_test "bigarray accesses" =
+  let t =
+    test_compile_and_run_stdlib ~name:"bigarray_access"
+      ~code:
+        {|
+    open Bigarray
+    let rev a =
+      let n = Array1.dim a in
+      for i = 0 to (n - 1) / 2 do
+        let t = Array1.get a i in
+        Array1.set a i (Array1.get a (n - 1 - i));
+        Array1.unsafe_set a (n - 1 - i) t
+      done
+    let () =
+      let ints = Array1.init int c_layout 5 (fun i -> i * 10) in
+      let int32s = Array1.init int32 c_layout 4 Int32.of_int in
+      rev ints;
+      rev int32s;
+      for i = 0 to 4 do print_int (Array1.unsafe_get ints i) done;
+      print_newline ();
+      for i = 0 to 3 do print_int (Int32.to_int int32s.{i}) done;
+      print_newline ();
+      let f = Array1.init int fortran_layout 3 (fun i -> i) in
+      print_int (f.{1} + f.{3});
+      print_newline ();
+      let m = Array2.create float64 c_layout 2 3 in
+      Array2.fill m 0.5;
+      m.{1, 2} <- 2.5;
+      print_float (m.{0, 0} +. m.{1, 2});
+      print_newline ()
+    |}
+  in
+  verify_stdout t;
+  [%expect {|
+    403020100
+    3210
+    4
+    3.
+    |}]
