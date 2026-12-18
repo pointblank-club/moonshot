@@ -80,7 +80,7 @@ let%expect_test "unsupported expression diagnostic" =
       ~code:
         {|
     (* This is a long comment to force the formatter to keep the string multiline *)
-    let x = lazy 1
+    let x = object end
     |}
   in
   verify_build_stdout t;
@@ -88,8 +88,8 @@ let%expect_test "unsupported expression diagnostic" =
     {|
     Compiler exited with status 2
     Compiling module Unsupported to MLIR
-    File "unsupported.ml", line 3, characters 12-18:
-    3 |     let x = lazy 1
-                    ^^^^^^
-    Error: lazy values are not supported
+    File "unsupported.ml", line 3, characters 12-22:
+    3 |     let x = object end
+                    ^^^^^^^^^^
+    Error: objects are not supported
     |}]

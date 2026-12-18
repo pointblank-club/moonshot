@@ -360,6 +360,10 @@ let create_call builder loc block module_name function_name mangled_name args
       Ocaml_ops.Call_op.create_value builder ?module_name ~function_name
         ~mangled_name ~args ~result_type loc)
 
+let create_apply builder loc block callee args result_type =
+  with_block builder block (fun () ->
+      Ocaml_ops.Apply_op.create_value builder ~callee ~args ~result_type loc)
+
 (* The body block carries the parameters as block arguments; the caller fills it
    in and terminates it with ocaml.return. *)
 let create_function builder loc module_block sym_name mangled_name param_types
@@ -495,7 +499,7 @@ type binding =
   | Function of known_function
   | Primitive of Primitive.description * Typedtree.expression
   | Structure of
-      { global : global;
+      { value : binding;
         fields : ((component_kind * string) * binding) list
       }
 
@@ -514,18 +518,6 @@ let rec resolve_path (env : env) kind path =
     | _ -> None)
   | _ -> None
 
-let rec compile_address st loc block ~(error_loc : Ocaml_location.t) path =
-  function
-  | Env.Aunit cu ->
-    Compilenv.require_global cu;
-    create_global st.builder loc block (unit_symbol cu)
-  | Env.Adot (parent, _, pos) ->
-    let parent = compile_address st loc block ~error_loc path parent in
-    create_block_get st.builder loc block parent pos
-      (ocaml_value_type (OpBuilder.get_context st.builder))
-  | Env.Alocal _ ->
-    unsupported ~loc:error_loc "unbound identifier %s" (Path.name path)
-
 let load_global st loc block { symbol; index } result_type =
   let base = create_global st.builder loc block symbol in
   create_block_get st.builder loc block base index result_type
@@ -537,12 +529,13 @@ let store_global st loc block { symbol; index } value =
       : Value.t)
 
 (* The runtime value of a binding that is not a direct function. *)
-let binding_value st loc block ~(error_loc : Ocaml_location.t) name binding
+let rec binding_value st loc block ~(error_loc : Ocaml_location.t) name binding
     result_type =
   match binding with
   | Local value -> create_coerce st.builder loc block value result_type
-  | Global global | Structure { global; _ } ->
-    load_global st loc block global result_type
+  | Global global -> load_global st loc block global result_type
+  | Structure { value; _ } ->
+    binding_value st loc block ~error_loc name value result_type
   | Function known ->
     check_closure_arity ~loc:error_loc known;
     create_coerce st.builder loc block
@@ -552,7 +545,31 @@ let binding_value st loc block ~(error_loc : Ocaml_location.t) name binding
     unsupported ~loc:error_loc "the primitive %s is used as a first-class value"
       name
 
-let extension_constructor_value st loc block env ~error_loc path =
+(* The value at [address], found by [Env]: identifiers of the unit being
+   compiled, functor parameters among them, are bound in [env]. *)
+let rec compile_address st env loc block ~(error_loc : Ocaml_location.t) path
+    address =
+  let value_type = ocaml_value_type (OpBuilder.get_context st.builder) in
+  match (address : Env.address) with
+  | Aunit cu ->
+    Compilenv.require_global cu;
+    create_global st.builder loc block (unit_symbol cu)
+  | Adot (parent, _, pos) ->
+    let parent = compile_address st env loc block ~error_loc path parent in
+    create_block_get st.builder loc block parent pos value_type
+  | Alocal id -> (
+    match Ident.Map.find_opt id env with
+    | Some binding ->
+      binding_value st loc block ~error_loc (Ident.name id) binding value_type
+    | None ->
+      unsupported ~loc:error_loc "unbound identifier %s" (Path.name path))
+
+let lookup_address ~(error_loc : Ocaml_location.t) find path ocaml_env =
+  try find path ocaml_env
+  with Not_found ->
+    unsupported ~loc:error_loc "unbound identifier %s" (Path.name path)
+
+let extension_constructor_value st loc block env ~ocaml_env ~error_loc path =
   let value_type = ocaml_value_type (OpBuilder.get_context st.builder) in
   match (path : Path.t) with
   | Pident id when Ident.is_predef id ->
@@ -562,8 +579,8 @@ let extension_constructor_value st loc block env ~error_loc path =
     | Some binding ->
       binding_value st loc block ~error_loc (Path.name path) binding value_type
     | None ->
-      compile_address st loc block ~error_loc path
-        (Env.find_constructor_address path Env.empty))
+      compile_address st env loc block ~error_loc path
+        (lookup_address ~error_loc Env.find_constructor_address path ocaml_env))
 
 let create_raise st loc block ~kind exn result_type =
   let exn =
@@ -727,6 +744,63 @@ let array_set st loc block ~safe kind array index value =
       ~result_type:(ocaml_unit_type ctx) ~inline
       ~checked:(runtime "caml_array_set")
 
+(* Lazy values *)
+
+let force_lazy_block st loc block ~(error_loc : Ocaml_location.t) =
+  let modname = "CamlinternalLazy" in
+  match
+    let ocaml_env =
+      Env.add_persistent_structure
+        (Ident.create_persistent modname)
+        (Lazy.force Env.initial)
+    in
+    let _, _, ocaml_env = Env.open_pers_signature modname ocaml_env in
+    let path, _ =
+      Env.find_value_by_name_lazy (Longident.Lident "force_lazy_block")
+        ocaml_env
+    in
+    path, Env.find_value_address path ocaml_env
+  with
+  | path, address ->
+    compile_address st Ident.Map.empty loc block ~error_loc path address
+  | exception Not_found ->
+    unsupported ~loc:error_loc "%s.force_lazy_block is not available" modname
+
+(* [Lazy.force value], inlining the tag tests of native code. *)
+let lazy_force st block ~loc ~error_loc value result_type =
+  let builder = st.builder in
+  let ctx = OpBuilder.get_context builder in
+  let value = create_coerce builder loc block value (ocaml_value_type ctx) in
+  create_if builder loc block
+    ~cond:(create_is_int builder loc block value)
+    ~result_type
+    ~then_:(fun _ -> value)
+    ~else_:(fun b ->
+      let tag = create_get_tag builder loc b value in
+      let has_tag t b =
+        create_cmp builder loc b "eq" tag (create_int builder loc b t)
+      in
+      create_if builder loc b
+        ~cond:(has_tag Runtimetags.forward_tag b)
+        ~result_type
+        ~then_:(fun b -> create_block_get builder loc b value 0 result_type)
+        ~else_:(fun b ->
+          let unforced =
+            create_if builder loc b
+              ~cond:(has_tag Runtimetags.lazy_tag b)
+              ~result_type:(ocaml_bool_type ctx)
+              ~then_:(fun b -> create_bool builder loc b true)
+              ~else_:(has_tag Runtimetags.forcing_tag)
+          in
+          create_if builder loc b ~cond:unforced ~result_type
+            ~then_:(fun b ->
+              create_apply builder loc b
+                (create_coerce builder loc b
+                   (force_lazy_block st loc b ~error_loc)
+                   (Ocaml_ops.closure_type ctx))
+                [value] result_type)
+            ~else_:(fun _ -> value)))
+
 (* Pattern matching *)
 
 let is_single_constructor (cd : Types.constructor_description) =
@@ -745,6 +819,7 @@ let rec irrefutable (pat : Typedtree.pattern) =
   | Tpat_construct (_, cd, pats, _) ->
     is_single_constructor cd && List.for_all irrefutable pats
   | Tpat_or (p1, p2, _) -> irrefutable p1 || irrefutable p2
+  | Tpat_lazy pat -> irrefutable pat
   | _ -> false
 
 let int_equal st loc block value n =
@@ -814,7 +889,7 @@ let constant_test st loc block ~(error_loc : Ocaml_location.t) value
   | _ -> unsupported ~loc:error_loc "unsupported constant pattern"
 
 (* [Some cond] when [value] may fail to be built with [cd]. *)
-let constructor_test st loc block env ~error_loc value
+let constructor_test st loc block env ~ocaml_env ~error_loc value
     (cd : Types.constructor_description) =
   let builder = st.builder in
   let ctx = OpBuilder.get_context builder in
@@ -843,7 +918,9 @@ let constructor_test st loc block env ~error_loc value
     in
     conj st loc block [block_test; tag_test]
   | Extension path, _ ->
-    let ctor = extension_constructor_value st loc block env ~error_loc path in
+    let ctor =
+      extension_constructor_value st loc block env ~ocaml_env ~error_loc path
+    in
     let candidate =
       if cd.cstr_constant
       then value
@@ -886,7 +963,9 @@ let rec pattern_test st env block (pat : Typedtree.pattern) value =
         (sub_tests (List.map snd pats) (fun b i ->
              field_value st loc b (as_value b) i))
     | Tpat_construct (_, cd, pats, _) ->
-      let head b = constructor_test st loc b env ~error_loc value cd in
+      let head b =
+        constructor_test st loc b env ~ocaml_env:pat.pat_env ~error_loc value cd
+      in
       conj st loc block
         (head
         :: sub_tests pats (fun b i ->
@@ -939,7 +1018,10 @@ let rec pattern_test st env block (pat : Typedtree.pattern) value =
                match pattern_test st env b p2 value with
                | Some c -> c
                | None -> create_bool builder loc b true)))
-    | Tpat_lazy _ -> unsupported ~loc:error_loc "unsupported lazy pattern"
+    | Tpat_lazy pat ->
+      pattern_test st env block pat
+        (lazy_force st block ~loc ~error_loc value
+           (map_type st pat.pat_env pat.pat_type))
     | _ -> unsupported ~loc:error_loc "unsupported pattern"
 
 (* Extends [env] with the variables bound by [pat], assuming that [value]
@@ -1013,7 +1095,10 @@ and bind_pattern_vars st env block (pat : Typedtree.pattern) value =
             env)
         env
         (Typedtree.pat_bound_idents_full p1))
-  | Tpat_lazy _ -> unsupported ~loc:error_loc "unsupported lazy pattern"
+  | Tpat_lazy pat ->
+    bind_pattern_vars st env block pat
+      (lazy_force st block ~loc ~error_loc value
+         (map_type st pat.pat_env pat.pat_type))
   | _ -> unsupported ~loc:error_loc "unsupported pattern"
 
 (* Fails with Match_failure unless [value] matches [pat]. *)
@@ -1325,23 +1410,25 @@ let compile_constructor_arguments st compile args =
     let tmc_value = compile tmc_arg in
     List.map (Option.value ~default:tmc_value) others
 
-(* The identifiers a function uses, in order of first use, and those it
-   binds. *)
-let function_idents (fn : Typedtree.expression) =
+(* The identifiers that the code visited by [visit] uses, in order of first use,
+   and those it binds. *)
+let used_idents visit =
   let used = ref [] in
   let bound = ref Ident.Set.empty in
   let bind id = bound := Ident.Set.add id !bound in
   let use id =
     if not (List.exists (Ident.same id) !used) then used := id :: !used
   in
+  let use_path path = List.iter use (Path.heads path) in
   let super = Tast_iterator.default_iterator in
   let expr self (e : Typedtree.expression) =
     (match e.exp_desc with
-    | Texp_ident { path = Pident id; _ }
-    | Texp_extension_constructor (_, Pident id) ->
-      use id
-    | Texp_construct (_, { cstr_tag = Extension (Pident id); _ }, _, _) ->
-      use id
+    | Texp_ident { path; _ }
+    | Texp_extension_constructor (_, path)
+    | Texp_construct (_, { cstr_tag = Extension path; _ }, _, _)
+    | Texp_record { representation = Record_inlined (Extension path, _, _); _ }
+      ->
+      use_path path
     | Texp_function { params; body; _ } -> (
       List.iter (fun (p : Typedtree.function_param) -> bind p.fp_param) params;
       match body with
@@ -1349,6 +1436,7 @@ let function_idents (fn : Typedtree.expression) =
       | Tfunction_body _ -> ())
     | Texp_for { for_id; _ } -> bind for_id
     | Texp_letexception (ext, _) -> bind ext.ext_id
+    | Texp_letmodule (id, _, _, _, _) -> Option.iter bind id
     | _ -> ());
     super.expr self e
   in
@@ -1356,22 +1444,42 @@ let function_idents (fn : Typedtree.expression) =
    fun self p ->
     List.iter bind (Typedtree.pat_bound_idents p);
     (match Typedtree.classify_pattern p, p.pat_desc with
-    | Value, Tpat_construct (_, { cstr_tag = Extension (Pident id); _ }, _, _)
-      ->
-      use id
+    | Value, Tpat_construct (_, { cstr_tag = Extension path; _ }, _, _) ->
+      use_path path
     | (Value | Computation), _ -> ());
     super.pat self p
   in
-  let iterator = { super with expr; pat } in
-  iterator.expr iterator fn;
+  let module_expr self (m : Typedtree.module_expr) =
+    (match m.mod_desc with
+    | Tmod_ident (path, _) -> use_path path
+    | Tmod_functor (Named (Some id, _, _, _), _) -> bind id
+    | _ -> ());
+    super.module_expr self m
+  in
+  let structure_item self (item : Typedtree.structure_item) =
+    (match item.str_desc with
+    | Tstr_module { mb_id = Some id; _ } -> bind id
+    | Tstr_exception { tyexn_constructor = ext; _ } -> bind ext.ext_id
+    | Tstr_typext { tyext_constructors; _ } ->
+      List.iter
+        (fun (ext : Typedtree.extension_constructor) -> bind ext.ext_id)
+        tyext_constructors
+    | _ -> ());
+    super.structure_item self item
+  in
+  let iterator = { super with expr; pat; module_expr; structure_item } in
+  visit iterator;
   List.rev !used, !bound
 
-(* The local values of [env] that the functions [exprs] capture, in order of
-   first use; [exclude] lists the functions being defined. *)
-let captured_variables (env : env) ~exclude exprs =
+let function_idents (fn : Typedtree.expression) =
+  used_idents (fun iterator -> iterator.expr iterator fn)
+
+(* The local values of [env] that code using and binding [idents] (as computed
+   by [used_idents]) captures, in order of first use; [exclude] lists the
+   functions being defined. *)
+let captured_variables (env : env) ~exclude idents =
   List.fold_left
-    (fun captured expr ->
-      let used, bound = function_idents expr in
+    (fun captured (used, bound) ->
       List.fold_left
         (fun captured id ->
           let seen =
@@ -1380,14 +1488,21 @@ let captured_variables (env : env) ~exclude exprs =
             || List.exists (fun (id', _) -> Ident.same id id') captured
           in
           match seen, Ident.Map.find_opt id env with
-          | false, Some (Local value) -> captured @ [id, value]
+          | false, Some (Local value | Structure { value = Local value; _ }) ->
+            captured @ [id, value]
           | true, _
           | ( false,
-              (Some (Global _ | Function _ | Primitive _ | Structure _) | None)
-            ) ->
+              ( Some
+                  ( Global _ | Function _ | Primitive _
+                  | Structure
+                      { value =
+                          Global _ | Function _ | Primitive _ | Structure _;
+                        _
+                      } )
+              | None ) ) ->
             captured)
         captured used)
-    [] exprs
+    [] idents
 
 (* What a function body sees of the enclosing environment: local values belong
    to another function and come through the closure instead. *)
@@ -1395,8 +1510,11 @@ let global_env (env : env) =
   Ident.Map.filter
     (fun _ binding ->
       match binding with
-      | Local _ -> false
-      | Global _ | Function _ | Primitive _ | Structure _ -> true)
+      | Local _ | Structure { value = Local _; _ } -> false
+      | Global _ | Function _ | Primitive _
+      | Structure
+          { value = Global _ | Function _ | Primitive _ | Structure _; _ } ->
+        true)
     env
 
 (* A function of a set of closures. [def_body] builds the body in the given
@@ -1535,6 +1653,80 @@ let compile_closures st block ~(loc : Ocaml_location.t) ~captured defs =
         closure)
       knowns
 
+(* A closure of one parameter whose body [body env block param] is compiled in
+   [env] extended with the [captured] values. *)
+let closure_of_code st block ~loc ~name ~env ~captured ~param_type ~result_type
+    body =
+  let mangled_name = mangled_name_of_ident (Ident.create_local name) in
+  let def_body fn_block ~params ~sibling:_ ~captured:values =
+    let env =
+      List.fold_left2
+        (fun env (id, _) value -> Ident.Map.add id (Local value) env)
+        (global_env env) captured values
+    in
+    body env fn_block (List.hd params)
+  in
+  List.hd
+    (compile_closures st block ~loc ~captured:(List.map snd captured)
+       [ { def_name = mangled_name;
+           def_mangled_name = mangled_name;
+           def_loc = loc;
+           def_param_types = [param_type];
+           def_result_type = result_type;
+           def_body
+         } ])
+
+(* A module block; modules without runtime components are never read. *)
+let module_block st block loc components =
+  let builder = st.builder in
+  match components with
+  | [] ->
+    create_coerce builder loc block
+      (create_unit builder loc block)
+      (ocaml_value_type (OpBuilder.get_context builder))
+  | _ :: _ -> create_alloc_block builder loc block 0 components
+
+let module_path_value st env block ~(loc : Ocaml_location.t) ~ocaml_env path =
+  let mloc = file_line_col_loc st.builder loc.loc_start in
+  let value_type = ocaml_value_type (OpBuilder.get_context st.builder) in
+  match resolve_path env Module_component path with
+  | Some binding ->
+    binding_value st mloc block ~error_loc:loc (Path.name path) binding
+      value_type
+  | None ->
+    compile_address st env mloc block ~error_loc:loc path
+      (lookup_address ~error_loc:loc Env.find_module_address path ocaml_env)
+
+(* An occurrence of the variable [id] of type [ty], for code that the compiler
+   introduces. *)
+let synthetic_ident ~loc ~ocaml_env id ty : Typedtree.expression =
+  let desc : Types.value_description =
+    { val_type = ty;
+      val_kind = Val_reg Jkind.Sort.(of_const Const.scannable);
+      val_lpoly = Types.Lpoly.determined [];
+      val_attributes = [];
+      val_zero_alloc = Zero_alloc.default;
+      val_modalities = Mode.Modality.undefined;
+      val_loc = loc;
+      val_uid = Shape.Uid.internal_not_actually_unique
+    }
+  in
+  { exp_desc =
+      Texp_ident
+        { path = Pident id;
+          lid = Ocaml_location.mknoloc (Longident.Lident (Ident.name id));
+          desc;
+          kind = Id_value;
+          unique_use = Typedtree.aliased_many_use;
+          mode = Mode.Value.disallow_right Mode.Value.legacy
+        };
+    exp_loc = loc;
+    exp_extra = [];
+    exp_type = ty;
+    exp_env = ocaml_env;
+    exp_attributes = []
+  }
+
 let rec split_at_omitted = function
   | Typedtree.Arg value :: values ->
     let before, after = split_at_omitted values in
@@ -1548,9 +1740,138 @@ let strip_apply_layout (expr : Typedtree.expression) =
 let is_function (expr : Typedtree.expression) =
   match expr.exp_desc with Texp_function _ -> true | _ -> false
 
-let create_apply builder loc block callee args result_type =
-  with_block builder block (fun () ->
-      Ocaml_ops.Apply_op.create_value builder ~callee ~args ~result_type loc)
+(* Structures *)
+
+(* The module block layout: every structure-level value, module and exception
+   gets a field. Those of the unit's signature sit in [caml<Unit>] at the
+   positions native code uses; the others in a private block. *)
+type layout =
+  { unit_block : string;
+    private_block : string;
+    slots : global Ident.Tbl.t;
+    mutable private_fields : int;
+    exported_fields : int
+  }
+
+let component (item : Types.signature_item) =
+  match item with
+  | Sig_value (id, _, _) -> Some (Value_component, id)
+  | Sig_module (id, _, _, _, _) -> Some (Module_component, id)
+  | Sig_typext (id, _, _, _) -> Some (Extension_component, id)
+  | _ -> None
+
+let runtime_components (sg : Types.signature) =
+  List.filter Includemod.is_runtime_component sg
+  |> List.mapi (fun pos item ->
+      Option.map (fun (kind, id) -> (kind, Ident.name id), pos) (component item))
+  |> List.filter_map Fun.id
+
+(* The components of an included module, with their positions in its block. *)
+let included_components (sg : Types.signature) =
+  List.filter Includemod.is_runtime_component sg
+  |> List.mapi (fun pos item -> Option.map (fun c -> pos, c) (component item))
+  |> List.filter_map Fun.id
+
+let rec structure_module_expr (mexpr : Typedtree.module_expr) =
+  match mexpr.mod_desc with
+  | Tmod_structure str -> Some str
+  | Tmod_constraint (mexpr, _, _, _) -> structure_module_expr mexpr
+  | _ -> None
+
+let item_bound_idents (item : Typedtree.structure_item) =
+  match item.str_desc with
+  | Tstr_value (_, bindings) ->
+    List.map
+      (fun id -> Value_component, id)
+      (Typedtree.let_bound_idents bindings)
+  | Tstr_module { mb_id = Some id; mb_presence = Mp_present; _ } ->
+    [Module_component, id]
+  | Tstr_include { incl_type; _ } ->
+    List.map snd (included_components incl_type)
+  | Tstr_exception { tyexn_constructor = ext; _ } ->
+    [Extension_component, ext.ext_id]
+  | Tstr_typext { tyext_constructors; _ } ->
+    List.map
+      (fun (ext : Typedtree.extension_constructor) ->
+        Extension_component, ext.ext_id)
+      tyext_constructors
+  | _ -> []
+
+let compute_layout ~unit_block (impl : Typedtree.implementation) =
+  let exported = runtime_components impl.signature in
+  let layout =
+    { unit_block;
+      private_block = unit_block ^ "__mlir_private";
+      slots = Ident.Tbl.create 64;
+      private_fields = 0;
+      exported_fields =
+        List.length (List.filter Includemod.is_runtime_component impl.signature)
+    }
+  in
+  let last_definitions = Hashtbl.create 64 in
+  List.iter
+    (fun item ->
+      List.iter
+        (fun (kind, id) ->
+          Hashtbl.replace last_definitions (kind, Ident.name id) id)
+        (item_bound_idents item))
+    impl.structure.str_items;
+  let private_slot () =
+    let index = layout.private_fields in
+    layout.private_fields <- index + 1;
+    { symbol = layout.private_block; index }
+  in
+  let rec visit ~top (str : Typedtree.structure) =
+    List.iter
+      (fun (item : Typedtree.structure_item) ->
+        List.iter
+          (fun (kind, id) ->
+            let key = kind, Ident.name id in
+            let slot =
+              match List.assoc_opt key exported with
+              | Some index
+                when top && Ident.same id (Hashtbl.find last_definitions key) ->
+                { symbol = unit_block; index }
+              | _ -> private_slot ()
+            in
+            Ident.Tbl.add layout.slots id slot)
+          (item_bound_idents item);
+        match item.str_desc with
+        | Tstr_module { mb_expr = mexpr; _ }
+        | Tstr_include { incl_mod = mexpr; _ } ->
+          Option.iter (visit ~top:false) (structure_module_expr mexpr)
+        | _ -> ())
+      str.str_items
+  in
+  visit ~top:true impl.structure;
+  layout
+
+let check_exported_components layout (impl : Typedtree.implementation) =
+  List.iter
+    (fun ((_, name), index) ->
+      let defined =
+        Ident.Tbl.fold
+          (fun _ slot defined ->
+            defined || (slot.symbol = layout.unit_block && slot.index = index))
+          layout.slots false
+      in
+      if not defined
+      then
+        unsupported
+          ~loc:(Ocaml_location.in_file !Ocaml_location.input_name)
+          "no definition can be placed in the module block for %s" name)
+    (runtime_components impl.signature)
+
+(* Structures listed by [compute_layout] keep their values in module blocks;
+   those of functor bodies, functor arguments and [let module] are computed. *)
+type placement =
+  | Static of layout
+  | Dynamic
+
+let module_signature (mexpr : Typedtree.module_expr) =
+  match Mtype.scrape mexpr.mod_env mexpr.mod_type with
+  | Mty_signature sg -> sg
+  | _ -> unsupported ~loc:mexpr.mod_loc "unsupported module type"
 
 let rec compile_expr st env block (expr : Typedtree.expression) =
   try compile_expr_desc st env block expr
@@ -1580,13 +1901,9 @@ and compile_expr_desc st (env : env) block (expr : Typedtree.expression) =
       binding_value st loc block ~error_loc (Path.name path) binding
         (result_type ())
     | None ->
-      let address =
-        try Env.find_value_address path expr.exp_env
-        with Not_found ->
-          unsupported ~loc:error_loc "unbound identifier %s" (Path.name path)
-      in
       create_coerce builder loc block
-        (compile_address st loc block ~error_loc path address)
+        (compile_address st env loc block ~error_loc path
+           (lookup_address ~error_loc Env.find_value_address path expr.exp_env))
         (result_type ()))
   | Texp_constant const -> compile_constant st loc block ~error_loc const
   | Texp_let (Nonrecursive, bindings, body) ->
@@ -1759,7 +2076,8 @@ and compile_expr_desc st (env : env) block (expr : Typedtree.expression) =
     compile_expr st (Ident.Map.add ext.ext_id (Local ctor) env) block body
   | Texp_extension_constructor (_, path) ->
     create_coerce builder loc block
-      (extension_constructor_value st loc block env ~error_loc path)
+      (extension_constructor_value st loc block env ~ocaml_env:expr.exp_env
+         ~error_loc path)
       (result_type ())
   | Texp_open ({ open_expr = { mod_desc = Tmod_ident _; _ }; _ }, body)
   | Texp_exclave body ->
@@ -1774,25 +2092,23 @@ and compile_expr_desc st (env : env) block (expr : Typedtree.expression) =
         ~then_:(fun b -> create_unit builder loc b)
         ~else_:(fun b -> raise_assert_failure st b ~loc:error_loc))
   | Texp_let (Recursive, bindings, body) ->
-    let group =
-      List.map
-        (fun (binding : Typedtree.value_binding) ->
-          match binding.vb_pat.pat_desc with
-          | Tpat_var { id; _ } when is_function binding.vb_expr ->
-            id, binding.vb_expr
-          | _ ->
-            unsupported ~loc:binding.vb_loc
-              "recursive definitions of non-function values are not supported \
-               yet")
-        bindings
+    let env =
+      List.fold_left
+        (fun env (id, value) -> Ident.Map.add id (Local value) env)
+        env
+        (compile_recursive_bindings st env block ~loc:error_loc bindings)
     in
-    let closures =
-      compile_function_closures st env block ~loc:error_loc group
+    compile_expr st env block body
+  | Texp_letmodule (_, _, Mp_absent, _, body) -> compile body
+  | Texp_letmodule (id, _, Mp_present, mexpr, body) ->
+    let value, fields =
+      compile_module st Dynamic ~prefix:None env block mexpr
     in
     let env =
-      List.fold_left2
-        (fun env (id, _) closure -> Ident.Map.add id (Local closure) env)
-        env group closures
+      match id with
+      | Some id ->
+        Ident.Map.add id (Structure { value = Local value; fields }) env
+      | None -> env
     in
     compile_expr st env block body
   | Texp_function _ ->
@@ -1806,7 +2122,7 @@ and compile_expr_desc st (env : env) block (expr : Typedtree.expression) =
          (fun (case : Typedtree.value Typedtree.case) ->
            case.c_lhs, case.c_guard, case.c_rhs)
          cases)
-  | Texp_lazy _ -> unsupported ~loc:error_loc "lazy values are not supported"
+  | Texp_lazy body -> compile_lazy st env block expr body
   | Texp_send _ | Texp_new _ | Texp_instvar _ | Texp_setinstvar _
   | Texp_override _ | Texp_object _ ->
     unsupported ~loc:error_loc "objects are not supported"
@@ -1856,11 +2172,15 @@ and compile_construct st env block (expr : Typedtree.expression)
     create_alloc_block builder loc block runtime_tag (compile_args ())
   | Extension path, _, _, [] ->
     create_coerce builder loc block
-      (extension_constructor_value st loc block env ~error_loc path)
+      (extension_constructor_value st loc block env ~ocaml_env:expr.exp_env
+         ~error_loc path)
       result_type
   | Extension path, _, _, _ ->
     let args = compile_args () in
-    let ctor = extension_constructor_value st loc block env ~error_loc path in
+    let ctor =
+      extension_constructor_value st loc block env ~ocaml_env:expr.exp_env
+        ~error_loc path
+    in
     create_alloc_block builder loc block 0 (ctor :: args)
   | Null, _, _, _ -> unsupported ~loc:error_loc "unsupported constructor"
 
@@ -1904,7 +2224,10 @@ and compile_record st env block (expr : Typedtree.expression) fields
       _ ) ->
     create_alloc_block builder loc block runtime_tag values
   | Record_inlined (Extension path, Constructor_uniform_value, _), _ ->
-    let ctor = extension_constructor_value st loc block env ~error_loc path in
+    let ctor =
+      extension_constructor_value st loc block env ~ocaml_env:expr.exp_env
+        ~error_loc path
+    in
     create_alloc_block builder loc block 0 (ctor :: values)
   | Record_unboxed, [value] ->
     create_coerce builder loc block value
@@ -1928,6 +2251,8 @@ and compile_primitive st env block (expr : Typedtree.expression) prim
     create_runtime_call st loc block symbol values result_type
   in
   match name, args with
+  | "%lazy_force", [arg] ->
+    lazy_force st block ~loc ~error_loc (compile_in block arg) result_type
   | "%sequand", [lhs; rhs] ->
     create_if builder loc block ~cond:(compile_in block lhs) ~result_type
       ~then_:(fun b -> compile_in b rhs)
@@ -2287,30 +2612,16 @@ and omitted_argument_closure st block ~loc ~error_loc ~ocaml_env handle rest ty
 (* A primitive used as a value is eta-expanded into a closure; [ident] is the
    occurrence of the primitive. *)
 and primitive_closure st block (ident : Typedtree.expression) prim =
-  let error_loc = ident.exp_loc in
+  primitive_closure_of_type st block ~loc:ident.exp_loc ~ocaml_env:ident.exp_env
+    ident.exp_type prim
+
+(* The eta-expansion of the primitive [prim] of type [ty]. *)
+and primitive_closure_of_type st block ~(loc : Ocaml_location.t) ~ocaml_env ty
+    prim =
   let arg_types, result_ocaml_type =
-    split_arrows ~loc:error_loc ident.exp_env prim.Primitive.prim_arity
-      ident.exp_type
+    split_arrows ~loc ocaml_env prim.Primitive.prim_arity ty
   in
   let params = List.map (fun _ -> Ident.create_local "arg") arg_types in
-  let argument id ty : Typedtree.expression =
-    match ident.exp_desc with
-    | Texp_ident occurrence ->
-      { ident with
-        exp_desc =
-          Texp_ident
-            { occurrence with
-              path = Pident id;
-              desc =
-                { occurrence.desc with
-                  val_kind = Val_reg Jkind.Sort.(of_const Const.scannable);
-                  val_type = ty
-                }
-            };
-        exp_type = ty
-      }
-    | _ -> unsupported ~loc:error_loc "expected a primitive"
-  in
   let mangled_name =
     mangled_name_of_ident (Ident.create_local prim.Primitive.prim_name)
   in
@@ -2321,17 +2632,19 @@ and primitive_closure st block (ident : Typedtree.expression) prim =
         Ident.Map.empty params values
     in
     compile_primitive st env fn_block
-      { ident with exp_type = result_ocaml_type }
+      (synthetic_ident ~loc ~ocaml_env
+         (Ident.create_local prim.Primitive.prim_name)
+         result_ocaml_type)
       prim
-      (List.map2 argument params arg_types)
+      (List.map2 (synthetic_ident ~loc ~ocaml_env) params arg_types)
   in
   List.hd
-    (compile_closures st block ~loc:error_loc ~captured:[]
+    (compile_closures st block ~loc ~captured:[]
        [ { def_name = mangled_name;
            def_mangled_name = mangled_name;
-           def_loc = error_loc;
-           def_param_types = List.map (map_type st ident.exp_env) arg_types;
-           def_result_type = map_type st ident.exp_env result_ocaml_type;
+           def_loc = loc;
+           def_param_types = List.map (map_type st ocaml_env) arg_types;
+           def_result_type = map_type st ocaml_env result_ocaml_type;
            def_body
          } ])
 
@@ -2348,7 +2661,10 @@ and value_of_binding st block ~loc ~error_loc name binding result_type =
 (* A set of [let rec] functions, or a single function, as closures. *)
 and compile_function_closures st env block ~loc group =
   let ids = List.map fst group in
-  let captured = captured_variables env ~exclude:ids (List.map snd group) in
+  let captured =
+    captured_variables env ~exclude:ids
+      (List.map (fun (_, expr) -> function_idents expr) group)
+  in
   let defs =
     List.map
       (fun (id, expr) ->
@@ -2517,11 +2833,9 @@ and compile_exn_handler st env block ~loc ~result_type exn cases =
         (file_line_col_loc st.builder loc.Ocaml_location.loc_start)
         b ~kind:"reraise" exn result_type)
 
-(* Structures *)
-
 (* Top-level functions take no environment: what they use from the structure
    lives in the module block. *)
-let compile_top_level_functions st env rec_flag group =
+and compile_top_level_functions st env rec_flag group =
   let ids = List.map fst group in
   let siblings =
     match (rec_flag : Asttypes.rec_flag) with
@@ -2540,165 +2854,286 @@ let compile_top_level_functions st env rec_flag group =
   define_functions st ~captured:[] defs knowns;
   knowns
 
-(* The module block layout: every structure-level value, module and exception
-   gets a field. Those of the unit's signature sit in [caml<Unit>] at the
-   positions native code uses; the others in a private block. *)
-type layout =
-  { unit_block : string;
-    private_block : string;
-    slots : global Ident.Tbl.t;
-    mutable private_fields : int;
-    exported_fields : int
-  }
-
-let component (item : Types.signature_item) =
-  match item with
-  | Sig_value (id, _, _) -> Some (Value_component, id)
-  | Sig_module (id, _, _, _, _) -> Some (Module_component, id)
-  | Sig_typext (id, _, _, _) -> Some (Extension_component, id)
-  | _ -> None
-
-let runtime_components (sg : Types.signature) =
-  List.filter Includemod.is_runtime_component sg
-  |> List.mapi (fun pos item ->
-      Option.map (fun (kind, id) -> (kind, Ident.name id), pos) (component item))
-  |> List.filter_map Fun.id
-
-let included_components (sg : Types.signature) =
-  List.filter_map component (List.filter Includemod.is_runtime_component sg)
-
-let rec structure_module_expr (mexpr : Typedtree.module_expr) =
-  match mexpr.mod_desc with
-  | Tmod_structure str -> Some str
-  | Tmod_constraint (mexpr, _, _, _) -> structure_module_expr mexpr
-  | _ -> None
-
-let item_bound_idents (item : Typedtree.structure_item) =
-  match item.str_desc with
-  | Tstr_value (_, bindings) ->
+(* [let rec] bindings: functions, and lazy values that may refer to each other
+   and to the functions. The lazy blocks are allocated first, then filled with
+   their thunks, like native code does through [caml_update_dummy]. *)
+and compile_recursive_bindings st env block ~(loc : Ocaml_location.t) bindings =
+  let builder = st.builder in
+  let mloc = file_line_col_loc builder loc.loc_start in
+  let functions, lazies =
+    List.partition_map
+      (fun (binding : Typedtree.value_binding) ->
+        match binding.vb_pat.pat_desc, binding.vb_expr.exp_desc with
+        | Tpat_var { id; _ }, _ when is_function binding.vb_expr ->
+          Either.Left (id, binding.vb_expr)
+        | Tpat_var { id; _ }, Texp_lazy body -> Either.Right (id, body)
+        | _ ->
+          unsupported ~loc:binding.vb_loc
+            "recursive definitions of values other than functions and lazy \
+             values are not supported yet")
+      bindings
+  in
+  let lazy_blocks =
     List.map
-      (fun id -> Value_component, id)
-      (Typedtree.let_bound_idents bindings)
-  | Tstr_module { mb_id = Some id; mb_presence = Mp_present; _ } ->
-    [Module_component, id]
-  | Tstr_include { incl_type; _ } -> included_components incl_type
-  | Tstr_exception { tyexn_constructor = ext; _ } ->
-    [Extension_component, ext.ext_id]
-  | Tstr_typext { tyext_constructors; _ } ->
-    List.map
-      (fun (ext : Typedtree.extension_constructor) ->
-        Extension_component, ext.ext_id)
-      tyext_constructors
-  | _ -> []
+      (fun (id, _) ->
+        ( id,
+          create_alloc_block builder mloc block Runtimetags.lazy_tag
+            [create_unit builder mloc block] ))
+      lazies
+  in
+  let env =
+    List.fold_left
+      (fun env (id, value) -> Ident.Map.add id (Local value) env)
+      env lazy_blocks
+  in
+  let closures =
+    match functions with
+    | [] -> []
+    | _ :: _ ->
+      List.combine (List.map fst functions)
+        (compile_function_closures st env block ~loc functions)
+  in
+  let env =
+    List.fold_left
+      (fun env (id, value) -> Ident.Map.add id (Local value) env)
+      env closures
+  in
+  List.iter2
+    (fun (_, body) (_, lazy_block) ->
+      ignore
+        (create_block_set builder mloc block lazy_block 0
+           (thunk_closure st env block ~loc body)
+          : Value.t))
+    lazies lazy_blocks;
+  closures @ lazy_blocks
 
-let compute_layout ~unit_block (impl : Typedtree.implementation) =
-  let exported = runtime_components impl.signature in
-  let layout =
-    { unit_block;
-      private_block = unit_block ^ "__mlir_private";
-      slots = Ident.Tbl.create 64;
-      private_fields = 0;
-      exported_fields =
-        List.length (List.filter Includemod.is_runtime_component impl.signature)
-    }
-  in
-  let last_definitions = Hashtbl.create 64 in
-  List.iter
-    (fun item ->
-      List.iter
-        (fun (kind, id) ->
-          Hashtbl.replace last_definitions (kind, Ident.name id) id)
-        (item_bound_idents item))
-    impl.structure.str_items;
-  let private_slot () =
-    let index = layout.private_fields in
-    layout.private_fields <- index + 1;
-    { symbol = layout.private_block; index }
-  in
-  let rec visit ~top (str : Typedtree.structure) =
-    List.iter
-      (fun (item : Typedtree.structure_item) ->
-        List.iter
-          (fun (kind, id) ->
-            let key = kind, Ident.name id in
-            let slot =
-              match List.assoc_opt key exported with
-              | Some index
-                when top && Ident.same id (Hashtbl.find last_definitions key) ->
-                { symbol = unit_block; index }
-              | _ -> private_slot ()
-            in
-            Ident.Tbl.add layout.slots id slot)
-          (item_bound_idents item);
-        match item.str_desc with
-        | Tstr_module { mb_expr; _ } ->
-          Option.iter (visit ~top:false) (structure_module_expr mb_expr)
-        | _ -> ())
-      str.str_items
-  in
-  visit ~top:true impl.structure;
-  layout
+(* The closure of [lazy body]. *)
+and thunk_closure st env block ~loc (body : Typedtree.expression) =
+  let ctx = OpBuilder.get_context st.builder in
+  closure_of_code st block ~loc ~name:"lazy" ~env
+    ~captured:(captured_variables env ~exclude:[] [function_idents body])
+    ~param_type:(ocaml_unit_type ctx)
+    ~result_type:(map_type st body.exp_env body.exp_type)
+    (fun env fn_block _ -> compile_expr st env fn_block body)
 
-let check_exported_components layout (impl : Typedtree.implementation) =
-  List.iter
-    (fun ((_, name), index) ->
-      let defined =
-        Ident.Tbl.fold
-          (fun _ slot defined ->
-            defined || (slot.symbol = layout.unit_block && slot.index = index))
-          layout.slots false
-      in
-      if not defined
+(* [lazy body], represented as in native code. *)
+and compile_lazy st env block (expr : Typedtree.expression) body =
+  let builder = st.builder in
+  let loc = file_line_col_loc builder expr.exp_loc.loc_start in
+  let result_type = map_type st expr.exp_env expr.exp_type in
+  match Typeopt.classify_lazy_argument body with
+  | `Constant_or_function | `Identifier `Other ->
+    create_coerce builder loc block (compile_expr st env block body) result_type
+  | `Float_that_cannot_be_shortcut | `Identifier `Forward_value ->
+    create_alloc_block builder loc block Runtimetags.forward_tag
+      [compile_expr st env block body]
+  | `Other ->
+    create_alloc_block builder loc block Runtimetags.lazy_tag
+      [thunk_closure st env block ~loc:expr.exp_loc body]
+
+(* Applies [coercion] to the module [value], like [Translmod.apply_coercion]. *)
+and apply_coercion st env block ~(loc : Ocaml_location.t) value
+    (coercion : Typedtree.module_coercion) =
+  let builder = st.builder in
+  let ctx = OpBuilder.get_context builder in
+  let mloc = file_line_col_loc builder loc.loc_start in
+  let value_type = ocaml_value_type ctx in
+  match coercion with
+  | Tcoerce_none -> value
+  | Tcoerce_structure { pos_cc_list; id_pos_list; _ } ->
+    let field pos =
+      if pos < 0
       then
-        unsupported
-          ~loc:(Ocaml_location.in_file !Ocaml_location.input_name)
-          "no definition can be placed in the module block for %s" name)
-    (runtime_components impl.signature)
+        create_coerce builder mloc block
+          (create_unit builder mloc block)
+          value_type
+      else create_block_get builder mloc block value pos value_type
+    in
+    (* Aliases inside the coerced module refer to its components. *)
+    let alias_env =
+      lazy
+        (List.fold_left
+           (fun alias_env (id, pos, coercion) ->
+             Ident.Map.add id
+               (Local (apply_coercion st env block ~loc (field pos) coercion))
+               alias_env)
+           env id_pos_list)
+    in
+    let coerce_field (pos, (coercion : Typedtree.module_coercion)) =
+      match coercion with
+      | Tcoerce_alias _ ->
+        apply_coercion st (Lazy.force alias_env) block ~loc (field pos) coercion
+      | _ -> apply_coercion st env block ~loc (field pos) coercion
+    in
+    module_block st block mloc (List.map coerce_field pos_cc_list)
+  | Tcoerce_functor (arg_coercion, result_coercion) ->
+    let functor_id = Ident.create_local "functor" in
+    closure_of_code st block ~loc ~name:"functor" ~env
+      ~captured:[functor_id, value]
+      ~param_type:value_type ~result_type:value_type
+      (fun env fn_block arg ->
+        let functor_ =
+          binding_value st mloc fn_block ~error_loc:loc "functor"
+            (Ident.Map.find functor_id env)
+            (Ocaml_ops.closure_type ctx)
+        in
+        let arg = apply_coercion st env fn_block ~loc arg arg_coercion in
+        apply_coercion st env fn_block ~loc
+          (create_apply builder mloc fn_block functor_ [arg] value_type)
+          result_coercion)
+  | Tcoerce_primitive { pc_desc; pc_type; pc_env; pc_loc; _ } ->
+    primitive_closure_of_type st block ~loc:pc_loc ~ocaml_env:pc_env pc_type
+      pc_desc
+  | Tcoerce_alias (ocaml_env, path, coercion) ->
+    apply_coercion st env block ~loc
+      (module_path_value st env block ~loc ~ocaml_env path)
+      coercion
 
-let module_signature (mexpr : Typedtree.module_expr) =
-  match Mtype.scrape mexpr.mod_env mexpr.mod_type with
-  | Mty_signature sg -> sg
-  | _ -> unsupported ~loc:mexpr.mod_loc "unsupported module type"
+(* The closure of a functor: it takes the argument module and returns the result
+   module. *)
+and functor_closure st env block ~prefix (mexpr : Typedtree.module_expr) param
+    body =
+  let value_type = ocaml_value_type (OpBuilder.get_context st.builder) in
+  let param_id, prefix =
+    match (param : Typedtree.functor_parameter) with
+    | Unit -> None, None
+    | Named (id, _, _, _) ->
+      let name = Option.fold ~none:"_" ~some:Ident.name id in
+      id, Option.map (fun prefix -> Printf.sprintf "%s(%s)" prefix name) prefix
+  in
+  closure_of_code st block ~loc:mexpr.mod_loc ~name:"functor" ~env
+    ~captured:
+      (captured_variables env ~exclude:[]
+         [used_idents (fun iterator -> iterator.module_expr iterator mexpr)])
+    ~param_type:value_type ~result_type:value_type
+    (fun env fn_block arg ->
+      let env =
+        match param_id with
+        | Some id -> Ident.Map.add id (Local arg) env
+        | None -> env
+      in
+      fst (compile_module st Dynamic ~prefix env fn_block body))
 
-let rec compile_structure st layout ~prefix env block
-    (str : Typedtree.structure) =
+(* The runtime value of a module expression, with what is known of its
+   components. [prefix] names the exceptions it defines. *)
+and compile_module st placement ~prefix env block
+    (mexpr : Typedtree.module_expr) =
+  let builder = st.builder in
+  let ctx = OpBuilder.get_context builder in
+  let loc = file_line_col_loc builder mexpr.mod_loc.loc_start in
+  let error_loc = mexpr.mod_loc in
+  let value_type = ocaml_value_type ctx in
+  match mexpr.mod_desc with
+  | Tmod_structure str ->
+    let _, fields = compile_structure st placement ~prefix env block str in
+    let components =
+      List.map
+        (fun (key, _) ->
+          match List.assoc_opt key fields with
+          | Some binding ->
+            value_of_binding st block ~loc ~error_loc (snd key) binding
+              value_type
+          | None -> unsupported ~loc:error_loc "no definition for %s" (snd key))
+        (runtime_components (module_signature mexpr))
+    in
+    module_block st block loc components, fields
+  | Tmod_constraint (inner, _, _, coercion) ->
+    let value, fields = compile_module st placement ~prefix env block inner in
+    apply_coercion st env block ~loc:error_loc value coercion, fields
+  | Tmod_ident (path, _) ->
+    let fields =
+      match resolve_path env Module_component path with
+      | Some (Structure { fields; _ }) -> fields
+      | _ -> []
+    in
+    ( module_path_value st env block ~loc:error_loc ~ocaml_env:mexpr.mod_env path,
+      fields )
+  | Tmod_functor (param, body) ->
+    functor_closure st env block ~prefix mexpr param body, []
+  | Tmod_apply (funct, arg, coercion) ->
+    let arg, _ = compile_module st Dynamic ~prefix:None env block arg in
+    let arg = apply_coercion st env block ~loc:error_loc arg coercion in
+    apply_functor st env block ~loc funct arg, []
+  | Tmod_apply_unit funct ->
+    let unit =
+      create_coerce builder loc block (create_unit builder loc block) value_type
+    in
+    apply_functor st env block ~loc funct unit, []
+  | Tmod_unpack _ ->
+    unsupported ~loc:error_loc "first-class modules are not supported"
+
+and apply_functor st env block ~loc funct arg =
+  let ctx = OpBuilder.get_context st.builder in
+  let functor_, _ = compile_module st Dynamic ~prefix:None env block funct in
+  create_apply st.builder loc block
+    (create_coerce st.builder loc block functor_ (Ocaml_ops.closure_type ctx))
+    [arg] (ocaml_value_type ctx)
+
+and compile_structure st placement ~prefix env block (str : Typedtree.structure)
+    =
   List.fold_left
     (fun (env, fields) (item : Typedtree.structure_item) ->
-      try compile_structure_item st layout ~prefix env fields block item
+      try compile_structure_item st placement ~prefix env fields block item
       with Unsupported_type ty ->
         unsupported ~loc:item.str_loc "unsupported type %a" Printtyp.type_expr
           ty)
     (env, []) str.str_items
 
-and compile_structure_item st layout ~prefix env fields block
+and compile_structure_item st placement ~prefix env fields block
     (item : Typedtree.structure_item) =
   let builder = st.builder in
   let loc = file_line_col_loc builder item.str_loc.loc_start in
   let error_loc = item.str_loc in
+  let value_type = ocaml_value_type (OpBuilder.get_context builder) in
   let define kind id binding (env, fields) =
     Ident.Map.add id binding env, ((kind, Ident.name id), binding) :: fields
   in
-  let store kind id value acc =
-    let slot = Ident.Tbl.find layout.slots id in
-    store_global st loc block slot value;
-    define kind id (Global slot) acc
+  (* Binds [id] to [binding], whose runtime value [value] goes to the module
+     block when the structure has one. *)
+  let place kind id ~value binding acc =
+    match placement with
+    | Static layout ->
+      let slot = Ident.Tbl.find layout.slots id in
+      store_global st loc block slot (value ());
+      let binding =
+        match binding with
+        | Structure structure ->
+          Structure { structure with value = Global slot }
+        | Function _ | Primitive _ -> binding
+        | Local _ | Global _ -> Global slot
+      in
+      define kind id binding acc
+    | Dynamic -> define kind id binding acc
+  in
+  let place_value kind id value acc =
+    place kind id ~value:(fun () -> value) (Local value) acc
+  in
+  let place_binding kind id binding acc =
+    place kind id
+      ~value:(fun () ->
+        value_of_binding st block ~loc ~error_loc (Ident.name id) binding
+          value_type)
+      binding acc
   in
   let define_extension acc (ext : Typedtree.extension_constructor) =
     let value =
       match ext.ext_kind with
       | Text_decl _ ->
         create_exception_constructor st loc block
-          (prefix ^ "." ^ Ident.name ext.ext_id)
+          (match prefix with
+          | Some prefix -> prefix ^ "." ^ Ident.name ext.ext_id
+          | None -> Ident.name ext.ext_id)
       | Text_rebind (path, _) ->
-        extension_constructor_value st loc block (fst acc) ~error_loc path
+        extension_constructor_value st loc block (fst acc)
+          ~ocaml_env:item.str_env ~error_loc path
     in
-    store Extension_component ext.ext_id value acc
+    place_value Extension_component ext.ext_id value acc
   in
   match item.str_desc with
   | Tstr_eval (expr, _, _) ->
     ignore (compile_expr st env block expr : Value.t);
     env, fields
-  | Tstr_value (rec_flag, bindings) ->
+  | Tstr_value (rec_flag, bindings) -> (
     let aliases, bindings =
       List.partition_map
         (fun binding ->
@@ -2707,17 +3142,10 @@ and compile_structure_item st layout ~prefix env fields block
           | None -> Either.Right binding)
         bindings
     in
-    let store_closure id binding acc =
-      store_global st loc block
-        (Ident.Tbl.find layout.slots id)
-        (value_of_binding st block ~loc ~error_loc (Ident.name id) binding
-           (ocaml_value_type (OpBuilder.get_context builder)));
-      define Value_component id binding acc
-    in
-    let env, fields =
+    let ((env, _) as acc) =
       List.fold_left
         (fun acc (id, prim, alias) ->
-          store_closure id (Primitive (prim, alias)) acc)
+          place_binding Value_component id (Primitive (prim, alias)) acc)
         (env, fields) aliases
     in
     let functions, values =
@@ -2729,63 +3157,81 @@ and compile_structure_item st layout ~prefix env fields block
           | _ -> Either.Right binding)
         bindings
     in
-    (match rec_flag, values with
-    | Recursive, _ :: _ ->
-      unsupported ~loc:error_loc "recursive value definitions are not supported"
-    | _ -> ());
-    let knowns = compile_top_level_functions st env rec_flag functions in
-    let with_functions =
-      List.fold_left2
-        (fun acc (id, _) known -> store_closure id (Function known) acc)
-        (env, fields) functions knowns
+    let bind_values acc =
+      List.fold_left
+        (fun acc (binding : Typedtree.value_binding) ->
+          let bound =
+            bind_checked st env block binding.vb_pat
+              (compile_expr st env block binding.vb_expr)
+          in
+          List.fold_left
+            (fun acc id ->
+              match Ident.Map.find id bound with
+              | Local value -> place_value Value_component id value acc
+              | _ -> unsupported ~loc:error_loc "unsupported binding")
+            acc
+            (Typedtree.pat_bound_idents binding.vb_pat))
+        acc values
     in
-    List.fold_left
-      (fun acc (binding : Typedtree.value_binding) ->
-        let bound =
-          bind_checked st env block binding.vb_pat
-            (compile_expr st env block binding.vb_expr)
-        in
-        List.fold_left
-          (fun acc id ->
-            match Ident.Map.find id bound with
-            | Local value -> store Value_component id value acc
-            | _ -> unsupported ~loc:error_loc "unsupported binding")
-          acc
-          (Typedtree.pat_bound_idents binding.vb_pat))
-      with_functions values
+    match placement, rec_flag, values with
+    | Static _, Nonrecursive, _ | Static _, Recursive, [] ->
+      let knowns = compile_top_level_functions st env rec_flag functions in
+      List.fold_left2
+        (fun acc (id, _) known ->
+          place_binding Value_component id (Function known) acc)
+        acc functions knowns
+      |> bind_values
+    | Dynamic, Nonrecursive, _ ->
+      List.fold_left
+        (fun acc (id, expr) ->
+          place_value Value_component id
+            (List.hd
+               (compile_function_closures st env block ~loc:error_loc
+                  [id, expr]))
+            acc)
+        acc functions
+      |> bind_values
+    | (Static _ | Dynamic), Recursive, _ ->
+      List.fold_left
+        (fun acc (id, value) -> place_value Value_component id value acc)
+        acc
+        (compile_recursive_bindings st env block ~loc:error_loc bindings))
   | Tstr_exception { tyexn_constructor = ext; _ } ->
     define_extension (env, fields) ext
   | Tstr_typext { tyext_constructors; _ } ->
     List.fold_left define_extension (env, fields) tyext_constructors
   | Tstr_module { mb_presence = Mp_absent; _ } -> env, fields
   | Tstr_module { mb_id; mb_expr; _ } -> (
-    let prefix = prefix ^ "." ^ Option.fold ~none:"_" ~some:Ident.name mb_id in
-    let module_fields =
-      compile_module_expr st layout ~prefix env block mb_expr
+    let prefix =
+      Option.map
+        (fun prefix ->
+          prefix ^ "." ^ Option.fold ~none:"_" ~some:Ident.name mb_id)
+        prefix
+    in
+    let value, module_fields =
+      compile_module st placement ~prefix env block mb_expr
     in
     match mb_id with
     | None -> env, fields
     | Some id ->
-      let ctx = OpBuilder.get_context builder in
-      let value_type = ocaml_value_type ctx in
-      let components =
-        List.map
-          (fun (key, _) ->
-            match List.assoc_opt key module_fields with
-            | Some binding ->
-              value_of_binding st block ~loc ~error_loc (snd key) binding
-                value_type
-            | None ->
-              unsupported ~loc:error_loc "no definition for %s in %s" (snd key)
-                (Ident.name id))
-          (runtime_components (module_signature mb_expr))
-      in
-      let global = Ident.Tbl.find layout.slots id in
-      store_global st loc block global
-        (create_alloc_block builder loc block 0 components);
-      define Module_component id
-        (Structure { global; fields = module_fields })
+      place Module_component id
+        ~value:(fun () -> value)
+        (Structure { value = Local value; fields = module_fields })
         (env, fields))
+  | Tstr_include { incl_mod; incl_type; _ } ->
+    let value, module_fields =
+      compile_module st placement ~prefix env block incl_mod
+    in
+    List.fold_left
+      (fun acc (pos, (kind, id)) ->
+        match List.assoc_opt (kind, Ident.name id) module_fields with
+        | Some binding -> place_binding kind id binding acc
+        | None ->
+          place_value kind id
+            (create_block_get builder loc block value pos value_type)
+            acc)
+      (env, fields)
+      (included_components incl_type)
   | Tstr_primitive _ | Tstr_type _ | Tstr_modtype _ | Tstr_class_type _
   | Tstr_attribute _ | Tstr_jkind _
   | Tstr_open { open_expr = { mod_desc = Tmod_ident _; _ }; _ } ->
@@ -2793,47 +3239,7 @@ and compile_structure_item st layout ~prefix env fields block
   | Tstr_recmodule _ ->
     unsupported ~loc:error_loc "recursive modules are not supported"
   | Tstr_class _ -> unsupported ~loc:error_loc "classes are not supported"
-  | Tstr_include { incl_mod; incl_type; _ } ->
-    let module_fields =
-      compile_module_expr st layout ~prefix env block incl_mod
-    in
-    List.fold_left
-      (fun acc (kind, id) ->
-        match List.assoc_opt (kind, Ident.name id) module_fields with
-        | Some binding ->
-          let global = Ident.Tbl.find layout.slots id in
-          store_global st loc block global
-            (value_of_binding st block ~loc ~error_loc (Ident.name id) binding
-               (ocaml_value_type (OpBuilder.get_context builder)));
-          let binding =
-            match binding with
-            | Structure structure -> Structure { structure with global }
-            | Function _ | Primitive _ -> binding
-            | Local _ | Global _ -> Global global
-          in
-          define kind id binding acc
-        | None ->
-          unsupported ~loc:error_loc "no definition for included %s"
-            (Ident.name id))
-      (env, fields)
-      (included_components incl_type)
   | Tstr_open _ -> unsupported ~loc:error_loc "unsupported open"
-
-and compile_module_expr st layout ~prefix env block
-    (mexpr : Typedtree.module_expr) =
-  match mexpr.mod_desc with
-  | Tmod_structure str ->
-    snd (compile_structure st layout ~prefix env block str)
-  | Tmod_constraint (mexpr, _, _, _) ->
-    compile_module_expr st layout ~prefix env block mexpr
-  | Tmod_ident (path, _) -> (
-    match resolve_path env Module_component path with
-    | Some (Structure { fields; _ }) -> fields
-    | _ -> unsupported ~loc:mexpr.mod_loc "unsupported module alias")
-  | Tmod_functor _ | Tmod_apply _ | Tmod_apply_unit _ ->
-    unsupported ~loc:mexpr.mod_loc "functors are not supported"
-  | Tmod_unpack _ ->
-    unsupported ~loc:mexpr.mod_loc "first-class modules are not supported"
 
 let compile_from_typed ~module_name ~output_prefix ~ppf_dump
     (impl : Typedtree.implementation) =
@@ -2889,8 +3295,8 @@ let compile_from_typed ~module_name ~output_prefix ~ppf_dump
   in
   reset_function_tables ();
   ignore
-    (compile_structure st layout ~prefix:module_name Ident.Map.empty entry_block
-       impl.structure
+    (compile_structure st (Static layout) ~prefix:(Some module_name)
+       Ident.Map.empty entry_block impl.structure
       : env * _);
   check_exported_components layout impl;
   let oc = open_out (output_prefix ^ ".mlir") in

@@ -19,7 +19,7 @@ let%expect_test "module_block_ir" =
   verify_mlir t;
   [%expect
     {|
-    #loc13 = loc("module_block_ir.ml":10:18)
+    #loc14 = loc("module_block_ir.ml":10:18)
     ocaml.module @Module_block_ir {
       ocaml.module_block "camlModule_block_ir"(3), "camlModule_block_ir__mlir_private"(3) loc(#loc)
       ocaml.entry {
@@ -46,20 +46,20 @@ let%expect_test "module_block_ir" =
         %20 = ocaml.global "camlModule_block_ir__mlir_private" : !ocaml.value loc(#loc11)
         %21 = ocaml.block_get %20[2] : !ocaml.value -> !ocaml.value loc(#loc11)
         %22 = ocaml.alloc_block 0(%19, %21) : (!ocaml.value, !ocaml.value) -> !ocaml.value loc(#loc11)
-        %23 = ocaml.global "camlModule_block_ir" : !ocaml.value loc(#loc11)
-        %24 = ocaml.block_set %23[1] = %22 {initialize} : !ocaml.value, !ocaml.value -> !ocaml.unit loc(#loc11)
-        %25 = ocaml.closure_symbol "camlModule_block_ir__get_10_closure" : !ocaml.closure loc(#loc12)
-        %26 = ocaml.coerce %25 : !ocaml.closure -> !ocaml.value loc(#loc12)
-        %27 = ocaml.global "camlModule_block_ir" : !ocaml.value loc(#loc12)
-        %28 = ocaml.block_set %27[2] = %26 {initialize} : !ocaml.value, !ocaml.value -> !ocaml.unit loc(#loc12)
+        %23 = ocaml.global "camlModule_block_ir" : !ocaml.value loc(#loc12)
+        %24 = ocaml.block_set %23[1] = %22 {initialize} : !ocaml.value, !ocaml.value -> !ocaml.unit loc(#loc12)
+        %25 = ocaml.closure_symbol "camlModule_block_ir__get_10_closure" : !ocaml.closure loc(#loc13)
+        %26 = ocaml.coerce %25 : !ocaml.closure -> !ocaml.value loc(#loc13)
+        %27 = ocaml.global "camlModule_block_ir" : !ocaml.value loc(#loc13)
+        %28 = ocaml.block_set %27[2] = %26 {initialize} : !ocaml.value, !ocaml.value -> !ocaml.unit loc(#loc13)
       } loc(#loc)
       ocaml.function @get("camlModule_block_ir__get_10") : (!ocaml.unit) -> !ocaml.int {
       ^bb0(%arg0: !ocaml.unit loc("module_block_ir.ml":10:18)):
-        %0 = ocaml.global "camlModule_block_ir__mlir_private" : !ocaml.value loc(#loc13)
-        %1 = ocaml.block_get %0[1] : !ocaml.value -> !ocaml.int loc(#loc13)
-        ocaml.return %1 : !ocaml.int loc(#loc13)
-      } loc(#loc13)
-      ocaml.static_closure "camlModule_block_ir__get_10_closure" = "camlModule_block_ir__get_10" loc(#loc12)
+        %0 = ocaml.global "camlModule_block_ir__mlir_private" : !ocaml.value loc(#loc14)
+        %1 = ocaml.block_get %0[1] : !ocaml.value -> !ocaml.int loc(#loc14)
+        ocaml.return %1 : !ocaml.int loc(#loc14)
+      } loc(#loc14)
+      ocaml.static_closure "camlModule_block_ir__get_10_closure" = "camlModule_block_ir__get_10" loc(#loc13)
     } loc(#loc)
     #loc = loc(unknown)
     #loc1 = loc("module_block_ir.ml":4:13)
@@ -72,8 +72,9 @@ let%expect_test "module_block_ir" =
     #loc8 = loc("module_block_ir.ml":7:7)
     #loc9 = loc("module_block_ir.ml":8:15)
     #loc10 = loc("module_block_ir.ml":8:7)
-    #loc11 = loc("module_block_ir.ml":6:5)
-    #loc12 = loc("module_block_ir.ml":10:5)
+    #loc11 = loc("module_block_ir.ml":6:16)
+    #loc12 = loc("module_block_ir.ml":6:5)
+    #loc13 = loc("module_block_ir.ml":10:5)
     |}]
 
 let%expect_test "module_block_execution" =
@@ -114,21 +115,3 @@ let%expect_test "qualified_primitives" =
   in
   verify_stdout t;
   [%expect {| 9 |}]
-
-let%expect_test "functor_diagnostic" =
-  let t =
-    test_compile ~name:"functor_diagnostic"
-      ~code:{|
-    module F (X : sig end) = struct let v = 1 end
-  |}
-  in
-  verify_build_stdout t;
-  [%expect
-    {|
-    Compiler exited with status 2
-    Compiling module Functor_diagnostic to MLIR
-    File "functor_diagnostic.ml", line 2, characters 13-49:
-    2 |     module F (X : sig end) = struct let v = 1 end
-                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    Error: functors are not supported
-    |}]

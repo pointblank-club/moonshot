@@ -5,5 +5,5 @@
    test_compare test_logical test_float test_locations test_bitwise
    test_stdlib_call test_function test_array test_bool test_record test_ref
    test_for test_while test_match test_data test_module_block test_value
-   test_closure test_gc test_exceptions)
+   test_closure test_gc test_exceptions test_functor test_lazy)
  (preprocess (pps ppx_expect)))
