@@ -429,6 +429,7 @@ type binding =
         param_types : Type.t list;
         result_type : Type.t
       }
+  | Primitive of Primitive.description
   | Structure of
       { global : global;
         fields : ((component_kind * string) * binding) list
@@ -476,7 +477,7 @@ let binding_value st loc block ~(error_loc : Ocaml_location.t) name binding
   | Local value -> create_coerce st.builder loc block value result_type
   | Global global | Structure { global; _ } ->
     load_global st loc block global result_type
-  | Direct_function _ ->
+  | Direct_function _ | Primitive _ ->
     unsupported ~loc:error_loc
       "the function %s is used as a first-class value" name
 
@@ -674,10 +675,10 @@ let rec conj st loc block tests =
   match tests with
   | [] -> None
   | test :: rest -> (
-    match test block with
-    | None -> conj st loc block rest
-    | Some cond when rest = [] -> Some cond
-    | Some cond ->
+    match test block, rest with
+    | None, _ -> conj st loc block rest
+    | Some cond, [] -> Some cond
+    | Some cond, _ :: _ ->
       let builder = st.builder in
       Some
         (create_if builder loc block ~cond
@@ -1038,6 +1039,14 @@ let float_binops =
   Ocaml_ops.Bin_op_kind.
     ["%addfloat", Add; "%subfloat", Sub; "%mulfloat", Mul; "%divfloat", Div]
 
+let primitive_alias (binding : Typedtree.value_binding) =
+  match binding.vb_pat.pat_desc, binding.vb_expr.exp_desc with
+  | ( Tpat_var { id; _ },
+      Texp_ident { desc = { val_kind = Val_prim prim; _ }; _ } )
+    when prim.Primitive.prim_arity > 0 ->
+    Some (id, prim)
+  | _ -> None
+
 let rec is_trivial (expr : Typedtree.expression) =
   match expr.exp_desc with
   | Texp_constant _ | Texp_ident _ -> true
@@ -1089,8 +1098,11 @@ and compile_expr_desc st (env : env) block (expr : Typedtree.expression) =
     let body_env =
       List.fold_left
         (fun body_env (binding : Typedtree.value_binding) ->
-          bind_checked st body_env block binding.vb_pat
-            (compile binding.vb_expr))
+          match primitive_alias binding with
+          | Some (id, prim) -> Ident.Map.add id (Primitive prim) body_env
+          | None ->
+            bind_checked st body_env block binding.vb_pat
+              (compile binding.vb_expr))
         env bindings
     in
     compile_expr st body_env block body
@@ -1169,16 +1181,15 @@ and compile_expr_desc st (env : env) block (expr : Typedtree.expression) =
     | _ -> unsupported ~loc:error_loc "unsupported record representation")
   | Texp_array (_, _, elements, _) -> (
     let values = compile_right_to_left compile elements in
-    match array_element_kind expr.exp_env expr.exp_type with
-    | Float_array ->
+    match array_element_kind expr.exp_env expr.exp_type, values with
+    | Float_array, _ ->
       create_alloc_float_array builder loc block
         (List.map
            (fun v -> create_coerce builder loc block v (ocaml_float_type ctx))
            values)
-    | Value_array -> create_alloc_array builder loc block values
-    | Generic_array when values = [] ->
+    | Value_array, _ | Generic_array, [] ->
       create_alloc_array builder loc block values
-    | Generic_array ->
+    | Generic_array, _ :: _ ->
       create_runtime_call st loc block "caml_make_array"
         [create_alloc_array builder loc block values]
         (result_type ()))
@@ -1350,11 +1361,16 @@ and compile_primitive st env block (expr : Typedtree.expression) prim
   let name = prim.Primitive.prim_name in
   let result_type = map_type st expr.exp_env expr.exp_type in
   let compile_in b e = compile_expr st env b e in
-  if List.compare_length_with args prim.Primitive.prim_arity <> 0
-  then
-    unsupported ~loc:error_loc
-      "the primitive %s must be applied to exactly %d arguments" name
-      prim.Primitive.prim_arity;
+  (match List.compare_length_with args prim.Primitive.prim_arity, args with
+  | 0, _ -> ()
+  | _, [] ->
+    unsupported ~loc:error_loc "the primitive %s is used as a first-class value"
+      name
+  | c, _ when c < 0 ->
+    unsupported ~loc:error_loc "partial application of %s is not supported"
+      name
+  | _ ->
+    unsupported ~loc:error_loc "over-application of %s is not supported" name);
   let arg_is pred i =
     let arg = List.nth args i in
     pred arg.Typedtree.exp_env arg.exp_type
@@ -1540,6 +1556,8 @@ and compile_application st env block (expr : Typedtree.expression)
         (create_call builder loc block None name mangled_name args
            callee_result)
         result_type
+    | Some (Primitive prim) ->
+      compile_primitive st env block expr prim arg_exprs
     | Some _ ->
       unsupported ~loc:error_loc "unsupported application of %s"
         (Path.name path)
@@ -1665,17 +1683,23 @@ type layout =
     exported_fields : int
   }
 
+let component (item : Types.signature_item) =
+  match item with
+  | Sig_value (id, _, _) -> Some (Value_component, id)
+  | Sig_module (id, _, _, _, _) -> Some (Module_component, id)
+  | Sig_typext (id, _, _, _) -> Some (Extension_component, id)
+  | _ -> None
+
 let runtime_components (sg : Types.signature) =
   List.filter Includemod.is_runtime_component sg
-  |> List.mapi (fun pos (item : Types.signature_item) ->
-      match item with
-      | Sig_value (id, _, _) -> Some ((Value_component, Ident.name id), pos)
-      | Sig_module (id, _, _, _, _) ->
-        Some ((Module_component, Ident.name id), pos)
-      | Sig_typext (id, _, _, _) ->
-        Some ((Extension_component, Ident.name id), pos)
-      | _ -> None)
+  |> List.mapi (fun pos item ->
+      Option.map
+        (fun (kind, id) -> (kind, Ident.name id), pos)
+        (component item))
   |> List.filter_map Fun.id
+
+let included_components (sg : Types.signature) =
+  List.filter_map component (List.filter Includemod.is_runtime_component sg)
 
 let rec structure_module_expr (mexpr : Typedtree.module_expr) =
   match mexpr.mod_desc with
@@ -1691,6 +1715,7 @@ let item_bound_idents (item : Typedtree.structure_item) =
       (Typedtree.let_bound_idents bindings)
   | Tstr_module { mb_id = Some id; mb_presence = Mp_present; _ } ->
     [Module_component, id]
+  | Tstr_include { incl_type; _ } -> included_components incl_type
   | Tstr_exception { tyexn_constructor = ext; _ } ->
     [Extension_component, ext.ext_id]
   | Tstr_typext { tyext_constructors; _ } ->
@@ -1746,12 +1771,16 @@ let compute_layout ~unit_block (impl : Typedtree.implementation) =
       str.str_items
   in
   visit ~top:true impl.structure;
+  layout
+
+let check_exported_components layout (impl : Typedtree.implementation) =
   List.iter
     (fun ((_, name), index) ->
       let defined =
         Ident.Tbl.fold
           (fun _ slot defined ->
-            defined || (slot.symbol = unit_block && slot.index = index))
+            defined
+            || (slot.symbol = layout.unit_block && slot.index = index))
           layout.slots false
       in
       if not defined
@@ -1759,8 +1788,7 @@ let compute_layout ~unit_block (impl : Typedtree.implementation) =
         unsupported
           ~loc:(Ocaml_location.in_file !Ocaml_location.input_name)
           "no definition can be placed in the module block for %s" name)
-    exported;
-  layout
+    (runtime_components impl.signature)
 
 let module_signature (mexpr : Typedtree.module_expr) =
   match Mtype.scrape mexpr.mod_env mexpr.mod_type with
@@ -1771,7 +1799,10 @@ let rec compile_structure st layout ~prefix env block
     (str : Typedtree.structure) =
   List.fold_left
     (fun (env, fields) (item : Typedtree.structure_item) ->
-      compile_structure_item st layout ~prefix env fields block item)
+      try compile_structure_item st layout ~prefix env fields block item
+      with Unsupported_type ty ->
+        unsupported ~loc:item.str_loc "unsupported type %a" Printtyp.type_expr
+          ty)
     (env, []) str.str_items
 
 and compile_structure_item st layout ~prefix env fields block
@@ -1803,6 +1834,19 @@ and compile_structure_item st layout ~prefix env fields block
     ignore (compile_expr st env block expr : Value.t);
     env, fields
   | Tstr_value (rec_flag, bindings) ->
+    let aliases, bindings =
+      List.partition_map
+        (fun binding ->
+          match primitive_alias binding with
+          | Some alias -> Either.Left alias
+          | None -> Either.Right binding)
+        bindings
+    in
+    let env, fields =
+      List.fold_left
+        (fun acc (id, prim) -> define Value_component id (Primitive prim) acc)
+        (env, fields) aliases
+    in
     let functions, values =
       List.partition_map
         (fun binding ->
@@ -1863,7 +1907,7 @@ and compile_structure_item st layout ~prefix env fields block
         List.map
           (fun (key, _) ->
             match List.assoc_opt key module_fields with
-            | Some (Direct_function _) ->
+            | Some (Direct_function _ | Primitive _) ->
               create_coerce builder loc block (create_unit builder loc block)
                 value_type
             | Some binding ->
@@ -1886,7 +1930,31 @@ and compile_structure_item st layout ~prefix env fields block
   | Tstr_recmodule _ ->
     unsupported ~loc:error_loc "recursive modules are not supported"
   | Tstr_class _ -> unsupported ~loc:error_loc "classes are not supported"
-  | Tstr_include _ -> unsupported ~loc:error_loc "include is not supported"
+  | Tstr_include { incl_mod; incl_type; _ } ->
+    let module_fields =
+      compile_module_expr st layout ~prefix env block incl_mod
+    in
+    List.fold_left
+      (fun acc (kind, id) ->
+        match List.assoc_opt (kind, Ident.name id) module_fields with
+        | Some ((Direct_function _ | Primitive _) as binding) ->
+          define kind id binding acc
+        | Some binding ->
+          let global = Ident.Tbl.find layout.slots id in
+          store_global st loc block global
+            (binding_value st loc block ~error_loc (Ident.name id) binding
+               (ocaml_value_type (OpBuilder.get_context builder)));
+          let binding =
+            match binding with
+            | Structure structure -> Structure { structure with global }
+            | _ -> Global global
+          in
+          define kind id binding acc
+        | None ->
+          unsupported ~loc:error_loc "no definition for included %s"
+            (Ident.name id))
+      (env, fields)
+      (included_components incl_type)
   | Tstr_open _ -> unsupported ~loc:error_loc "unsupported open"
 
 and compile_module_expr st layout ~prefix env block
@@ -1960,6 +2028,7 @@ let compile_from_typed ~module_name ~output_prefix ~ppf_dump
     (compile_structure st layout ~prefix:module_name Ident.Map.empty
        entry_block impl.structure
       : env * _);
+  check_exported_components layout impl;
   let oc = open_out (output_prefix ^ ".mlir") in
   output_string oc (Operation.to_string ~debug_info:true ocaml_mod);
   close_out oc;
