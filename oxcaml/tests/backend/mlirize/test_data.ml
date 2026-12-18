@@ -16,7 +16,8 @@ let%expect_test "data_ir" =
   |}
   in
   verify_mlir t;
-  [%expect {|
+  [%expect
+    {|
     ocaml.module @Data_ir {
       ocaml.module_block "camlData_ir"(5), "camlData_ir__mlir_private"(0) loc(#loc)
       ocaml.entry {

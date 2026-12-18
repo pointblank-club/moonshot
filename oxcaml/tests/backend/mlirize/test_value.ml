@@ -3,14 +3,14 @@ open Helpers
 let%expect_test "value_type_ir" =
   let t =
     test_compile ~name:"value_type_ir"
-      ~code:
-        {|
+      ~code:{|
     let dup x = (x, x)
     let use () = dup 3
   |}
   in
   verify_mlir t;
-  [%expect {|
+  [%expect
+    {|
     #loc3 = loc("value_type_ir.ml":2:17)
     #loc4 = loc("value_type_ir.ml":3:18)
     ocaml.module @Value_type_ir {
@@ -58,7 +58,8 @@ let%expect_test "boxed_integer_ir" =
   |}
   in
   verify_mlir t;
-  [%expect {|
+  [%expect
+    {|
     ocaml.module @Boxed_integer_ir {
       ocaml.module_block "camlBoxed_integer_ir"(2), "camlBoxed_integer_ir__mlir_private"(0) loc(#loc)
       ocaml.entry {

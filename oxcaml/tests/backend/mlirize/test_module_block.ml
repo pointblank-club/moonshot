@@ -17,7 +17,8 @@ let%expect_test "module_block_ir" =
   |}
   in
   verify_mlir t;
-  [%expect {|
+  [%expect
+    {|
     #loc13 = loc("module_block_ir.ml":10:18)
     ocaml.module @Module_block_ir {
       ocaml.module_block "camlModule_block_ir"(3), "camlModule_block_ir__mlir_private"(3) loc(#loc)
@@ -117,13 +118,13 @@ let%expect_test "qualified_primitives" =
 let%expect_test "functor_diagnostic" =
   let t =
     test_compile ~name:"functor_diagnostic"
-      ~code:
-        {|
+      ~code:{|
     module F (X : sig end) = struct let v = 1 end
   |}
   in
   verify_build_stdout t;
-  [%expect {|
+  [%expect
+    {|
     Compiler exited with status 2
     Compiling module Functor_diagnostic to MLIR
     File "functor_diagnostic.ml", line 2, characters 13-49:
