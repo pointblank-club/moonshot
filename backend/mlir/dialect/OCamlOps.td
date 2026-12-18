@@ -432,4 +432,29 @@ def CoerceOp : OCaml_Op<"coerce", [Pure]> {
   let results = (outs Ocaml_Type:$result);
   let assemblyFormat = "$value attr-dict `:` type($value) `->` type($result)";
 }
+def TryOp : OCaml_Op<"try", [NoTerminator]> {
+  let summary = "An OCaml try-with expression";
+  let description = [{
+    Runs `body_region`; if it raises, runs `handler_region` with the
+    exception value (an `!ocaml.value`) as its single block argument. Both
+    regions are single-block and end with ocaml.yield.
+  }];
+  let results = (outs AnyType:$result);
+  let regions = (region SizedRegion<1>:$body_region,
+                        SizedRegion<1>:$handler_region);
+  let assemblyFormat =
+      "attr-dict `:` type($result) $body_region `with` $handler_region";
+}
+
+def RaiseOp : OCaml_Op<"raise"> {
+  let summary = "Raises an exception; the result is never produced";
+  let description = [{
+    `kind` is `regular` (records a fresh backtrace), `reraise` (extends the
+    current one) or `notrace`.
+  }];
+  let arguments = (ins ValueType:$exn, StrAttr:$kind);
+  let results = (outs AnyType:$result);
+  let assemblyFormat =
+      "$kind $exn attr-dict `:` type($exn) `->` type($result)";
+}
 #endif // OCAML_OPS

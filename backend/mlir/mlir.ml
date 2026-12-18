@@ -514,7 +514,9 @@ let rec resolve_path (env : env) kind path =
 
 let rec compile_address st loc block ~(error_loc : Ocaml_location.t) path =
   function
-  | Env.Aunit cu -> create_global st.builder loc block (unit_symbol cu)
+  | Env.Aunit cu ->
+    Compilenv.require_global cu;
+    create_global st.builder loc block (unit_symbol cu)
   | Env.Adot (parent, _, pos) ->
     let parent = compile_address st loc block ~error_loc path parent in
     create_block_get st.builder loc block parent pos
@@ -561,15 +563,38 @@ let extension_constructor_value st loc block env ~error_loc path =
       compile_address st loc block ~error_loc path
         (Env.find_constructor_address path Env.empty))
 
-(* Exceptions and pattern-match failures need the raise support of the runtime;
-   these are the single points where they will be emitted. *)
-let raise_match_failure (_ : st) (_ : Operation.Block.t)
-    ~(loc : Ocaml_location.t) : Value.t =
-  unsupported ~loc "raising Match_failure is not supported yet"
+let create_raise st loc block ~kind exn result_type =
+  let exn =
+    create_coerce st.builder loc block exn
+      (ocaml_value_type (OpBuilder.get_context st.builder))
+  in
+  with_block st.builder block (fun () ->
+      Ocaml_ops.Raise_op.create_value st.builder ~kind ~exn ~result_type loc)
 
-let raise_assert_failure (_ : st) (_ : Operation.Block.t)
-    ~(loc : Ocaml_location.t) : Value.t =
-  unsupported ~loc "raising Assert_failure is not supported yet"
+(* [Match_failure] and [Assert_failure] carry the source position, as [(file,
+   line, column)], like in native code. *)
+let raise_located_failure st block ~(loc : Ocaml_location.t) exn_name =
+  let builder = st.builder in
+  let ctx = OpBuilder.get_context builder in
+  let mloc = file_line_col_loc builder loc.loc_start in
+  let start = loc.loc_start in
+  let position =
+    create_alloc_block builder mloc block 0
+      [ create_string builder mloc block start.pos_fname;
+        create_int builder mloc block start.pos_lnum;
+        create_int builder mloc block (start.pos_cnum - start.pos_bol) ]
+  in
+  let exn =
+    create_alloc_block builder mloc block 0
+      [create_global builder mloc block ("caml_exn_" ^ exn_name); position]
+  in
+  create_raise st mloc block ~kind:"regular" exn (ocaml_value_type ctx)
+
+let raise_match_failure st block ~loc =
+  raise_located_failure st block ~loc "Match_failure"
+
+let raise_assert_failure st block ~loc =
+  raise_located_failure st block ~loc "Assert_failure"
 
 (* Data *)
 
@@ -1427,20 +1452,48 @@ and compile_expr_desc st (env : env) block (expr : Typedtree.expression) =
     compile second
   | Texp_apply (func, args, _, _, _) ->
     compile_apply st env block expr (strip_apply_layout func) args
-  | Texp_match (scrutinee, _, cases, partial) ->
-    let value = compile scrutinee in
-    let cases =
-      List.map
+  | Texp_match (scrutinee, _, cases, partial) -> (
+    let value_cases, exn_cases =
+      List.partition_map
         (fun (case : Typedtree.computation Typedtree.case) ->
           match Typedtree.split_pattern case.c_lhs with
-          | Some pat, None -> pat, case.c_guard, case.c_rhs
-          | _ ->
+          | Some pat, None -> Left (pat, case.c_guard, case.c_rhs)
+          | None, Some pat -> Right (pat, case.c_guard, case.c_rhs)
+          | Some _, Some _ | None, None ->
             unsupported ~loc:case.c_lhs.pat_loc
-              "exception patterns are not supported yet")
+              "or-patterns mixing values and exceptions are not supported")
         cases
     in
-    compile_cases st env block ~loc:error_loc value ~partial
-      ~result_type:(result_type ()) cases
+    let result_type = result_type () in
+    match exn_cases with
+    | [] ->
+      compile_cases st env block ~loc:error_loc (compile scrutinee) ~partial
+        ~result_type value_cases
+    | _ :: _ ->
+      (* Only the scrutinee runs under the handler: the outcome is tagged 0 for
+         a value and 1 for an exception, then dispatched. *)
+      let value_ty = ocaml_value_type ctx in
+      let outcome =
+        compile_try st env block ~loc:error_loc ~result_type:value_ty
+          ~body:(fun b ->
+            create_alloc_block builder loc b 0 [compile_expr st env b scrutinee])
+          ~wrap_exn:(fun b exn -> create_alloc_block builder loc b 1 [exn])
+          exn_cases
+      in
+      create_if builder loc block
+        ~cond:
+          (create_cmp builder loc block "eq"
+             (create_get_tag builder loc block outcome)
+             (create_int builder loc block 0))
+        ~result_type
+        ~then_:(fun b ->
+          compile_cases st env b ~loc:error_loc
+            (create_block_get builder loc b outcome 0 value_ty)
+            ~partial ~result_type value_cases)
+        ~else_:(fun b ->
+          compile_exn_handler st env b ~loc:error_loc ~result_type
+            (create_block_get builder loc b outcome 0 value_ty)
+            exn_cases))
   | Texp_ifthenelse (cond, then_expr, else_expr) ->
     create_if builder loc block ~cond:(compile cond)
       ~result_type:(result_type ())
@@ -1566,8 +1619,13 @@ and compile_expr_desc st (env : env) block (expr : Typedtree.expression) =
     List.hd
       (compile_function_closures st env block ~loc:error_loc
          [Ident.create_local "fun", expr])
-  | Texp_try _ ->
-    unsupported ~loc:error_loc "exception handlers are not supported yet"
+  | Texp_try (body, cases) ->
+    compile_try st env block ~loc:error_loc ~result_type:(result_type ())
+      ~body:(fun b -> compile_expr st env b body)
+      (List.map
+         (fun (case : Typedtree.value Typedtree.case) ->
+           case.c_lhs, case.c_guard, case.c_rhs)
+         cases)
   | Texp_lazy _ -> unsupported ~loc:error_loc "lazy values are not supported"
   | Texp_send _ | Texp_new _ | Texp_instvar _ | Texp_setinstvar _
   | Texp_override _ | Texp_object _ ->
@@ -1700,8 +1758,14 @@ and compile_primitive st env block (expr : Typedtree.expression) prim
       ~else_:(fun b -> compile_in b rhs)
   | "%revapply", [arg; func] | "%apply", [func; arg] ->
     compile_full_application st env block expr func [arg]
-  | ("%raise" | "%reraise" | "%raise_notrace"), _ ->
-    unsupported ~loc:error_loc "raising exceptions is not supported yet"
+  | ("%raise" | "%reraise" | "%raise_notrace"), [exn] ->
+    let kind =
+      match name with
+      | "%raise" -> "regular"
+      | "%reraise" -> "reraise"
+      | _ -> "notrace"
+    in
+    create_raise st loc block ~kind (compile_in block exn) result_type
   | _ -> (
     let values = compile_right_to_left (compile_in block) args in
     let file = expr.exp_loc.loc_start.pos_fname in
@@ -2198,12 +2262,15 @@ and compile_function_cases st env block (cases : Typedtree.function_cases) value
        cases.fc_cases)
 
 (* The arms of a match on [value]: [(pattern, guard, body)]. *)
-and compile_cases st env block ~(loc : Ocaml_location.t) value ~partial
-    ~result_type cases =
+and compile_cases ?on_no_match st env block ~(loc : Ocaml_location.t) value
+    ~partial ~result_type cases =
   let builder = st.builder in
   let mloc = file_line_col_loc builder loc.loc_start in
   let rec chain block = function
-    | [] -> raise_match_failure st block ~loc
+    | [] -> (
+      match on_no_match with
+      | Some f -> f block
+      | None -> raise_match_failure st block ~loc)
     | (pat, guard, body) :: rest -> (
       let arm b = compile_expr st (bind_pattern st env b pat value) b body in
       let guard_test b =
@@ -2231,6 +2298,40 @@ and compile_cases st env block ~(loc : Ocaml_location.t) value ~partial
           ~else_:(fun b -> chain b rest))
   in
   chain block cases
+
+(* [try body with cases]. Exceptions that no case matches are re-raised. With
+   [wrap_exn], the handler only wraps the exception, for the caller to match it
+   outside the handler. *)
+and compile_try ?wrap_exn st env block ~(loc : Ocaml_location.t) ~result_type
+    ~body cases =
+  let builder = st.builder in
+  let ctx = OpBuilder.get_context builder in
+  let mloc = file_line_col_loc builder loc.loc_start in
+  let body_region, body_block = single_block_region mloc in
+  create_yield builder mloc body_block
+    (create_coerce builder mloc body_block (body body_block) result_type);
+  let handler_region, handler_block =
+    single_block_region ~arg_types:[ocaml_value_type ctx] mloc
+  in
+  let exn = Operation.Block.get_argument handler_block 0 in
+  let handled =
+    match wrap_exn with
+    | Some wrap -> wrap handler_block exn
+    | None ->
+      compile_exn_handler st env handler_block ~loc ~result_type exn cases
+  in
+  create_yield builder mloc handler_block
+    (create_coerce builder mloc handler_block handled result_type);
+  with_block builder block (fun () ->
+      Ocaml_ops.Try_op.create_value builder ~result_type ~body_region
+        ~handler_region mloc)
+
+and compile_exn_handler st env block ~loc ~result_type exn cases =
+  compile_cases st env block ~loc exn ~partial:Typedtree.Partial ~result_type
+    cases ~on_no_match:(fun b ->
+      create_raise st
+        (file_line_col_loc st.builder loc.Ocaml_location.loc_start)
+        b ~kind:"reraise" exn result_type)
 
 (* Structures *)
 
@@ -2610,34 +2711,10 @@ let compile_from_typed ~module_name ~output_prefix ~ppf_dump
   let oc = open_out (output_prefix ^ ".mlir") in
   output_string oc (Operation.to_string ~debug_info:true ocaml_mod);
   close_out oc;
-  let std_mod, calling_conventions =
-    Lower_to_llvm.lower_module ~module_name ocaml_mod
-  in
+  let std_mod = Lower_to_llvm.lower_module ~module_name ocaml_mod in
   let std_op = BuiltinOps.ModuleOp.get_operation std_mod in
   let std_oc = open_out (output_prefix ^ "_std.mlir") in
   output_string std_oc (Operation.to_string std_op);
   close_out std_oc;
-  let open Target.Llvmir in
-  Llvm.initialize_native_target ();
-  let llvm_ctx = Llvm.Context.create () in
-  let llvm_mod = Llvm.Module.create_from_mlir_module std_mod llvm_ctx in
-  List.iter
-    (fun (name, cc) -> Llvm.Module.set_function_and_calls_cc llvm_mod ~name ~cc)
-    calling_conventions;
-  let ident = "OCaml MLIR dialect unknown" in
-  Llvm.Module.add_ident_metadata llvm_mod llvm_ctx ident;
-  let source_filename = Filename.basename output_prefix ^ ".ml" in
-  Llvm.Module.set_identifier_and_source_file_name llvm_mod
-    ~ident:source_filename ~source_filename;
-  let triple = Llvm.get_default_target_triple () in
-  Llvm.Module.set_target llvm_mod triple;
-  let target = Llvm.get_target_from_triple triple in
-  let tm =
-    Llvm.create_target_machine target triple "generic" ""
-      LLVMCodeGenLevelDefault LLVMRelocDefault LLVMCodeModelDefault
-  in
-  Llvm.Module.set_data_layout_from_target_machine llvm_mod tm;
-  Llvm.Module.print_to_file llvm_mod (output_prefix ^ ".ll");
-  Llvm.target_machine_emit_to_file tm llvm_mod.raw (output_prefix ^ ".o")
-    LLVMObjectFile;
+  Lower_to_llvm.emit_object ~module_name ~output_prefix std_mod;
   Format.fprintf ppf_dump "Generated object file: %s.o\n%!" output_prefix

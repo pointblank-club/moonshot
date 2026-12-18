@@ -19,7 +19,8 @@ let pattern_table :
       Lower_data.patterns;
       Lower_calls.patterns;
       Lower_closures.patterns;
-      Lower_control_flow.patterns ];
+      Lower_control_flow.patterns;
+      Lower_exceptions.patterns ];
   tbl
 
 let apply_pattern ctx env op =
@@ -36,6 +37,31 @@ let lower_region ctx env region =
     (fun acc block -> lower_block ctx acc block)
     env region
 
+let quote_mlir_string s =
+  let buf = Buffer.create (String.length s + 2) in
+  Buffer.add_char buf '"';
+  String.iter
+    (function
+      | ('"' | '\\') as c ->
+        Buffer.add_char buf '\\';
+        Buffer.add_char buf c
+      | '\t' -> Buffer.add_string buf "\\t"
+      | c -> Buffer.add_char buf c)
+    s;
+  Buffer.add_char buf '"';
+  Buffer.contents buf
+
+let set_module_asm std_mod lines =
+  if lines <> []
+  then
+    let op = BuiltinOps.ModuleOp.get_operation std_mod in
+    let attr =
+      Attribute.parse (Operation.get_context op)
+        ("[" ^ String.concat ", " (List.map quote_mlir_string lines) ^ "]")
+    in
+    let name = StringRef.of_string "llvm.module_asm" in
+    Bindings.Ir.mlirOperationSetAttributeByName op.raw name.raw attr.raw
+
 let lower_module ~module_name ocaml_mod =
   let mlir_ctx = Operation.get_context ocaml_mod in
   let builder = OpBuilder.create mlir_ctx in
@@ -50,4 +76,33 @@ let lower_module ~module_name ocaml_mod =
   collect_module_metadata state ocaml_mod;
   let ctx = { state; builder; lower_region } in
   ignore (apply_pattern ctx Value_map.empty ocaml_mod : Value.t Value_map.t);
-  std_mod, state.calling_conventions
+  set_module_asm std_mod (List.rev state.module_asm |> List.concat_map snd);
+  std_mod
+
+(* Same pipeline as the OxCaml LLVM backend: optimise first, then make every
+   safepoint explicit so that the fork's AsmPrinter emits the frametable
+   ([caml<Module>__frametable], named after the module identifier). *)
+let pass_pipeline = "default<O2>,rewrite-statepoints-for-gc"
+
+let emit_object ~module_name ~output_prefix std_mod =
+  let open Target.Llvmir in
+  Llvm.initialize_native_target ();
+  let llvm_ctx = Llvm.Context.create () in
+  let llvm_mod = Llvm.Module.create_from_mlir_module std_mod llvm_ctx in
+  Caml_bindings.remap_ocaml_calling_conventions llvm_mod.raw;
+  Llvm.Module.add_ident_metadata llvm_mod llvm_ctx "OCaml MLIR dialect unknown";
+  Llvm.Module.set_identifier_and_source_file_name llvm_mod ~ident:module_name
+    ~source_filename:(Filename.basename output_prefix ^ ".ml");
+  let triple = Llvm.get_default_target_triple () in
+  Llvm.Module.set_target llvm_mod triple;
+  let tm =
+    Llvm.create_target_machine
+      (Llvm.get_target_from_triple triple)
+      triple "generic" "" LLVMCodeGenLevelDefault LLVMRelocPIC
+      LLVMCodeModelDefault
+  in
+  Llvm.Module.set_data_layout_from_target_machine llvm_mod tm;
+  Llvm.Module.print_to_file llvm_mod (output_prefix ^ ".ll");
+  Caml_bindings.run_llvm_passes llvm_mod.raw tm pass_pipeline;
+  Llvm.target_machine_emit_to_file tm llvm_mod.raw (output_prefix ^ ".o")
+    LLVMObjectFile

@@ -17,9 +17,6 @@ let string_array_attr op name =
             Bindings.BuiltinAttributes.mlirArrayAttrGetElement attr.raw i
         })
 
-let string_attr op name =
-  Option.get (Operation.get_attr op name) |> Attribute.get_string_value
-
 type code =
   { mangled_name : string;
     inputs : Type.t list;
@@ -60,97 +57,30 @@ let insert_value builder loc ~container ~index ~value =
          (Printf.sprintf "array<i64: %d>" index))
     ~container ~value ~result_type:(Value.get_type container) loc
 
-(* The code pointer stored in closures: a function following the native OCaml
-   calling convention that takes the arguments then the closure, and calls the
-   compiled function [code]. *)
-let ocaml_abi_entry state builder loc ~takes_env code =
-  let sym_name = code.mangled_name ^ "_abi" in
-  if not (List.mem_assoc sym_name state.calling_conventions)
-  then (
-    let ctx = OpBuilder.get_context builder in
-    let i64 = Type.i64 ctx in
-    let abi_res = ocaml_abi_result_type ctx in
-    let arity = arity code ~takes_env in
-    let abi_inputs = List.init (arity + 3) (fun _ -> i64) in
-    let body = Operation.Region.create () in
-    let block = Operation.Block.create_with_args ~arg_types:abi_inputs ~loc in
-    Operation.Region.append_owned_block body block;
-    ignore
-      (create_llvm_func state builder loc ~sym_name
-         ~function_type:(llvm_func_type ctx ~inputs:abi_inputs ~result:abi_res)
-         ~body
-        : Operation.t);
-    set_calling_convention state sym_name ocaml_calling_convention;
-    with_insertion_block builder block (fun () ->
-        match Operation.Block.get_arguments block with
-        | ds :: alloc :: params_and_closure ->
-          let domain_state =
-            Llvm_ops.Int_to_ptr_op.create_value builder ~arg:ds
-              ~result_type:(llvm_ptr_type ctx) loc
-          in
-          let young_addr = young_ptr_addr builder loc domain_state in
-          create_llvm_store builder loc ~value:alloc ~addr:young_addr;
-          let params, closure = split_at arity params_and_closure in
-          let args =
-            List.map2
-              (fun v result_type ->
-                of_ocaml_abi_value builder loc v ~result_type)
-              (if takes_env then params @ closure else params)
-              code.inputs
-          in
-          let res =
-            create_llvm_call builder loc ~callee:code.mangled_name ~args
-              ~result_type:code.result ()
-          in
-          let young =
-            create_llvm_load builder loc ~addr:young_addr ~result_type:i64
-          in
-          let undef =
-            Llvm_ops.Undef_op.create_value builder ~result_type:abi_res loc
-          in
-          let ret =
-            List.fold_left
-              (fun container (index, value) ->
-                insert_value builder loc ~container ~index ~value)
-              undef
-              [0, ds; 1, young; 2, to_ocaml_abi_value builder loc res]
-          in
-          ignore (Llvm_ops.Return_op.create builder ~arg:ret loc : Operation.t)
-        | [] | [_] -> failwith "OCaml ABI entry without runtime registers"));
-  sym_name
-
 (* [caml_curryN], generated at link time, takes one argument and the closure. *)
-let curry_function state builder loc arity =
-  let ctx = OpBuilder.get_context builder in
-  let i64 = Type.i64 ctx in
+let curry_function arity =
   let sym =
     Cmm_helpers.curry_function_sym
       (Lambda.Curried { nlocal = 0 })
       (List.init arity (fun _ -> Cmm.typ_val))
       Cmm.typ_val
   in
-  ensure_extern_func state builder loc ~sym_name:sym.sym_name
-    ~function_type:
-      (llvm_func_type ctx ~inputs:[i64; i64; i64; i64]
-         ~result:(ocaml_abi_result_type ctx));
-  set_calling_convention state sym.sym_name ocaml_calling_convention;
   sym.sym_name
 
-(* The code pointer and closure information words of a function slot. *)
+(* The code pointer and closure information words of a function slot. The
+   compiled function itself is the code pointer: it follows the native calling
+   convention, with the closure as an extra last argument that functions without
+   an environment ignore. *)
 let slot_fields state builder loc ~takes_env ~startenv ~is_last code =
   let i64_const v = llvm_i64_const builder loc (Int64.of_nativeint v) in
   let arity = arity code ~takes_env in
-  let entry =
-    address_of builder loc (ocaml_abi_entry state builder loc ~takes_env code)
-  in
+  let entry = address_of builder loc code.mangled_name in
   let info =
     i64_const (Cmm_helpers.pack_closure_info ~arity ~startenv ~is_last)
   in
   if arity = 1
   then [entry; info]
-  else
-    let curry = curry_function state builder loc arity in
-    [address_of builder loc curry; info; entry]
+  else [function_address state builder loc (curry_function arity); info; entry]
 
 module Closures_op : PATTERN = struct
   let op_name = "ocaml.closures"
@@ -187,8 +117,7 @@ module Closures_op : PATTERN = struct
       Operation.get_operands op |> List.map (fun v -> Value_map.find v env)
     in
     let block =
-      Lower_blocks.lower_alloc_block state builder loc ~tag:closure_tag
-        ~is_float_elems:false (slots @ captured)
+      alloc_block state builder loc ~tag:closure_tag (slots @ captured)
     in
     List.fold_left
       (fun env (k, offset) ->
@@ -280,28 +209,17 @@ module Closure_symbol_op : PATTERN = struct
   let lower ctx loc op env =
     let state = ctx.state in
     let builder = ctx.builder in
-    let mlir_ctx = OpBuilder.get_context builder in
     let symbol = string_attr op "symbol" in
-    if
-      not
-        (Hashtbl.mem state.static_closures symbol
-        || List.mem symbol state.declared_externs)
-    then (
-      with_insertion_block builder state.mod_block (fun () ->
-          ignore
-            (Llvm_ops.Global_op.create builder ~global_type:(Type.i64 mlir_ctx)
-               ~sym_name:symbol
-               ~linkage:(Attribute.parse mlir_ctx "#llvm.linkage<external>")
-               ~addr_space:(Attribute.parse mlir_ctx "0 : i32")
-               ~visibility_:(Attribute.parse mlir_ctx "0 : i64")
-               ~initializer_:(Operation.Region.create ())
-               loc
-              : Operation.t));
-      state.declared_externs <- symbol :: state.declared_externs);
-    Value_map.add
-      (Operation.get_result op 0)
-      (address_of builder loc symbol)
-      env
+    let closure =
+      if Hashtbl.mem state.static_closures symbol
+      then
+        Llvm_ops.Addr_space_cast_op.create_value builder
+          ~arg:(address_of builder loc symbol)
+          ~result_type:(llvm_value_type (OpBuilder.get_context builder))
+          loc
+      else static_value state builder loc symbol
+    in
+    Value_map.add (Operation.get_result op 0) closure env
 end
 
 module Closure_field_op : PATTERN = struct
@@ -357,14 +275,15 @@ module Apply_op : PATTERN = struct
           (List.map (fun _ -> Cmm_helpers.Extended_machtype.typ_val) args)
           Cmm_helpers.Extended_machtype.typ_val Cmx_format.Alloc_heap
       in
-      call_ocaml_abi state builder loc ~callee:sym.sym_name
+      call_native_ocaml state builder loc
+        (Pointer (function_address state builder loc sym.sym_name))
         ~args:(args @ [closure]) ~result_type
     in
     let rec apply closure args =
       match split_at max_apply_args args with
       | args, [] -> call closure args ~result_type
       | args, rest ->
-        apply (call closure args ~result_type:(llvm_ptr_type mlir_ctx)) rest
+        apply (call closure args ~result_type:(llvm_value_type mlir_ctx)) rest
     in
     match
       Operation.get_operands op |> List.map (fun v -> Value_map.find v env)

@@ -1,31 +1,10 @@
 open Omlir
 open Helpers
 
-let with_module_insertion state builder f =
-  let saved_block = OpBuilder.get_insertion_block builder in
-  OpBuilder.set_insertion_point_to_end builder state.mod_block;
-  let result = f () in
-  Option.iter (OpBuilder.set_insertion_point_to_end builder) saved_block;
-  result
-
 let global_attrs ctx =
   ( Attribute.parse ctx "#llvm.linkage<external>",
     Attribute.parse ctx "0 : i32",
     Attribute.parse ctx "0 : i64" )
-
-let ensure_extern_global state builder loc sym_name =
-  if not (List.mem sym_name state.declared_externs)
-  then (
-    let ctx = OpBuilder.get_context builder in
-    let linkage, addr_space, visibility_ = global_attrs ctx in
-    with_module_insertion state builder (fun () ->
-        ignore
-          (Llvm_ops.Global_op.create builder ~global_type:(Type.i64 ctx)
-             ~sym_name ~linkage ~addr_space ~visibility_
-             ~initializer_:(Operation.Region.create ())
-             loc
-            : Operation.t));
-    state.declared_externs <- sym_name :: state.declared_externs)
 
 let region_returning builder loc f =
   let region = Operation.Region.create () in
@@ -56,10 +35,10 @@ let define_static_block state builder loc ~symbol ~fields =
   let global_type =
     Type.parse ctx (Printf.sprintf "!llvm.array<%d x i64>" (fields + 1))
   in
-  with_module_insertion state builder (fun () ->
+  at_module_level state builder (fun () ->
       ignore
-        (Llvm_ops.Global_op.create builder ~global_type
-           ~sym_name:storage ~linkage ~value ~addr_space ~visibility_
+        (Llvm_ops.Global_op.create builder ~global_type ~sym_name:storage
+           ~linkage ~value ~addr_space ~visibility_
            ~initializer_:(Operation.Region.create ())
            loc
           : Operation.t);
@@ -87,7 +66,7 @@ let define_gc_roots state builder loc roots =
       (Printf.sprintf "!llvm.array<%d x ptr>" (List.length roots + 1))
   in
   let linkage, addr_space, visibility_ = global_attrs ctx in
-  with_module_insertion state builder (fun () ->
+  at_module_level state builder (fun () ->
       let initializer_ =
         region_returning builder loc (fun () ->
             let entries =
@@ -118,29 +97,20 @@ let define_gc_roots state builder loc roots =
            ~linkage ~addr_space ~visibility_ ~initializer_ loc
           : Operation.t))
 
-let int_attr op name =
-  Option.get (Operation.get_attr op name) |> Attribute.get_int64_value
-  |> Int64.to_int
-
-let string_attr op name =
-  Option.get (Operation.get_attr op name) |> Attribute.get_string_value
-
 let operand env op i = Value_map.find (Operation.get_operand op i) env
 
 let as_ptr builder loc v =
   let ctx = OpBuilder.get_context builder in
-  if Type.equal (Value.get_type v) (llvm_ptr_type ctx)
+  if Type.equal (Value.get_type v) (llvm_value_type ctx)
   then v
-  else
-    Llvm_ops.Int_to_ptr_op.create_value builder ~arg:v
-      ~result_type:(llvm_ptr_type ctx) loc
+  else int_to_value builder loc v
 
+(* Only for words known to be immediates, or used before the next safepoint: an
+   integer copy of a pointer is not updated when the GC moves the block. *)
 let as_word builder loc v =
   let ctx = OpBuilder.get_context builder in
-  if Type.equal (Value.get_type v) (llvm_ptr_type ctx)
-  then
-    Llvm_ops.Ptr_to_int_op.create_value builder ~arg:v
-      ~result_type:(Type.i64 ctx) loc
+  if Type.equal (Value.get_type v) (llvm_value_type ctx)
+  then value_to_int builder loc v
   else v
 
 let retag builder loc v =
@@ -149,8 +119,7 @@ let retag builder loc v =
   let shifted =
     Llvm_ops.Shl_op.create_value builder ~lhs:v ~rhs:one ~result_type:i64 loc
   in
-  Llvm_ops.Or_op.create_value builder ~lhs:shifted ~rhs:one ~result_type:i64
-    loc
+  Llvm_ops.Or_op.create_value builder ~lhs:shifted ~rhs:one ~result_type:i64 loc
 
 module Module_block_op : PATTERN = struct
   let op_name = "ocaml.module_block"
@@ -177,15 +146,10 @@ module Global_op : PATTERN = struct
   let op_name = "ocaml.global"
 
   let lower ctx loc op env =
-    let builder = ctx.builder in
-    let global_name = string_attr op "symbol" in
-    ensure_extern_global ctx.state builder loc global_name;
-    let addr =
-      Llvm_ops.Address_of_op.create_value builder ~global_name
-        ~result_type:(llvm_ptr_type (OpBuilder.get_context builder))
-        loc
-    in
-    Value_map.add (Operation.get_result op 0) addr env
+    Value_map.add
+      (Operation.get_result op 0)
+      (static_value ctx.state ctx.builder loc (string_attr op "symbol"))
+      env
 end
 
 module Alloc_block_op : PATTERN = struct
@@ -219,30 +183,11 @@ module Block_set_op : PATTERN = struct
   let op_name = "ocaml.block_set"
 
   let lower ctx loc op env =
-    let state = ctx.state in
     let builder = ctx.builder in
-    let mlir_ctx = OpBuilder.get_context builder in
     let addr = field_address builder loc op env in
-    let value = as_word builder loc (operand env op 1) in
-    let is_immediate =
-      List.exists
-        (Type.equal (Value.get_type (Operation.get_operand op 1)))
-        [ Ocaml_ops.int_type mlir_ctx;
-          Ocaml_ops.bool_type mlir_ctx;
-          Ocaml_ops.unit_type mlir_ctx ]
-    in
-    (if is_immediate
-    then create_llvm_store builder loc ~value ~addr
-    else
-      let callee =
-        if Option.is_some (Operation.get_attr op "initialize")
-        then "caml_initialize"
-        else "caml_modify"
-      in
-      ensure_extern_func state builder loc ~sym_name:callee
-        ~function_type:
-          (Type.parse mlir_ctx "!llvm.func<void (!llvm.ptr, i64)>");
-      create_llvm_void_call builder loc ~callee ~args:[addr; value]);
+    store_field
+      ~initialize:(Option.is_some (Operation.get_attr op "initialize"))
+      ctx.state builder loc ~addr ~value:(operand env op 1);
     Value_map.add
       (Operation.get_result op 0)
       (llvm_i64_const builder loc 1L)

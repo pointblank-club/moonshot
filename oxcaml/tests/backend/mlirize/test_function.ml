@@ -49,38 +49,62 @@ let%expect_test "function definition" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func @camlFunction_def__entry() -> i64 {
-        %0 = llvm.mlir.addressof @camlFunction_def__add_5_closure : !llvm.ptr
-        %1 = llvm.mlir.addressof @camlFunction_def : !llvm.ptr
-        %2 = llvm.getelementptr %1[0] : (!llvm.ptr) -> !llvm.ptr, i64
-        %3 = llvm.ptrtoint %0 : !llvm.ptr to i64
-        llvm.call @caml_initialize(%2, %3) : (!llvm.ptr, i64) -> ()
-        %4 = llvm.mlir.constant(1 : i64) : i64
-        %5 = llvm.mlir.constant(1 : i64) : i64
-        llvm.return %5 : i64
-      }
-      llvm.func @caml_initialize(!llvm.ptr, i64)
-      llvm.func @camlFunction_def__add_5(%arg0: i64, %arg1: i64) -> i64 {
-        %0 = llvm.add %arg0, %arg1 : i64
-        %1 = llvm.mlir.constant(1 : i64) : i64
-        %2 = llvm.sub %0, %1 : i64
-        llvm.return %2 : i64
-      }
-      llvm.func @camlFunction_def__add_5_abi(%arg0: i64, %arg1: i64, %arg2: i64, %arg3: i64, %arg4: i64) -> !llvm.struct<(i64, i64, i64)> {
-        %0 = llvm.inttoptr %arg0 : i64 to !llvm.ptr
-        %1 = llvm.getelementptr %0[8] : (!llvm.ptr) -> !llvm.ptr, i8
+      llvm.func cc_10 @camlFunction_def__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
+        %0 = llvm.mlir.constant(1 : i64) : i64
+        %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
+        %2 = llvm.mlir.constant(1 : i64) : i64
+        %3 = llvm.alloca %2 x i64 : (i64) -> !llvm.ptr
+        llvm.store %arg0, %3 : i64, !llvm.ptr
         llvm.store %arg1, %1 : i64, !llvm.ptr
-        %2 = llvm.call @camlFunction_def__add_5(%arg2, %arg3) : (i64, i64) -> i64
-        %3 = llvm.load %1 : !llvm.ptr -> i64
-        %4 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
-        %5 = llvm.insertvalue %arg0, %4[0] : !llvm.struct<(i64, i64, i64)>
-        %6 = llvm.insertvalue %3, %5[1] : !llvm.struct<(i64, i64, i64)>
-        %7 = llvm.insertvalue %2, %6[2] : !llvm.struct<(i64, i64, i64)>
-        llvm.return %7 : !llvm.struct<(i64, i64, i64)>
+        %4 = llvm.mlir.addressof @camlFunction_def__add_5_closure : !llvm.ptr
+        %5 = llvm.addrspacecast %4 : !llvm.ptr to !llvm.ptr<1>
+        %6 = llvm.mlir.addressof @camlFunction_def : !llvm.ptr
+        %7 = llvm.addrspacecast %6 : !llvm.ptr to !llvm.ptr<1>
+        %8 = llvm.getelementptr %7[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        %9 = llvm.mlir.addressof @caml_initialize : !llvm.ptr
+        %10 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
+        %11 = llvm.load %1 : !llvm.ptr -> i64
+        %12 = llvm.load %3 : !llvm.ptr -> i64
+        %13 = llvm.mlir.constant(0 : i64) : i64
+        %14 = llvm.call cc_11 %10(%12, %11, %9, %13, %8, %5) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, !llvm.ptr<1>, !llvm.ptr<1>) -> !llvm.struct<(i64, i64, i64)>
+        %15 = llvm.extractvalue %14[0] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %15, %3 : i64, !llvm.ptr
+        %16 = llvm.extractvalue %14[1] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %16, %1 : i64, !llvm.ptr
+        %17 = llvm.extractvalue %14[2] : !llvm.struct<(i64, i64, i64)>
+        %18 = llvm.mlir.constant(1 : i64) : i64
+        %19 = llvm.mlir.constant(1 : i64) : i64
+        %20 = llvm.load %1 : !llvm.ptr -> i64
+        %21 = llvm.load %3 : !llvm.ptr -> i64
+        %22 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
+        %23 = llvm.insertvalue %21, %22[0] : !llvm.struct<(i64, i64, i64)>
+        %24 = llvm.insertvalue %20, %23[1] : !llvm.struct<(i64, i64, i64)>
+        %25 = llvm.insertvalue %19, %24[2] : !llvm.struct<(i64, i64, i64)>
+        llvm.return %25 : !llvm.struct<(i64, i64, i64)>
       }
-      llvm.func @caml_curry2(i64, i64, i64, i64) -> !llvm.struct<(i64, i64, i64)>
+      llvm.func @caml_initialize()
+      llvm.func @caml_c_call()
+      llvm.func cc_10 @camlFunction_def__add_5(%arg0: i64, %arg1: i64, %arg2: i64, %arg3: i64) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
+        %0 = llvm.mlir.constant(1 : i64) : i64
+        %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
+        %2 = llvm.mlir.constant(1 : i64) : i64
+        %3 = llvm.alloca %2 x i64 : (i64) -> !llvm.ptr
+        llvm.store %arg0, %3 : i64, !llvm.ptr
+        llvm.store %arg1, %1 : i64, !llvm.ptr
+        %4 = llvm.add %arg2, %arg3 : i64
+        %5 = llvm.mlir.constant(1 : i64) : i64
+        %6 = llvm.sub %4, %5 : i64
+        %7 = llvm.load %1 : !llvm.ptr -> i64
+        %8 = llvm.load %3 : !llvm.ptr -> i64
+        %9 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
+        %10 = llvm.insertvalue %8, %9[0] : !llvm.struct<(i64, i64, i64)>
+        %11 = llvm.insertvalue %7, %10[1] : !llvm.struct<(i64, i64, i64)>
+        %12 = llvm.insertvalue %6, %11[2] : !llvm.struct<(i64, i64, i64)>
+        llvm.return %12 : !llvm.struct<(i64, i64, i64)>
+      }
+      llvm.func @caml_curry2()
       llvm.mlir.global external @camlFunction_def__add_5_closure_block() {addr_space = 0 : i32} : !llvm.struct<(i64, ptr, i64, ptr)> {
-        %0 = llvm.mlir.addressof @camlFunction_def__add_5_abi : !llvm.ptr
+        %0 = llvm.mlir.addressof @camlFunction_def__add_5 : !llvm.ptr
         %1 = llvm.mlir.constant(180143985094819847 : i64) : i64
         %2 = llvm.mlir.addressof @caml_curry2 : !llvm.ptr
         %3 = llvm.mlir.constant(4087 : i64) : i64
@@ -105,12 +129,12 @@ let%expect_test "function definition" =
   verify_llvm t;
   [%expect
     {|
-    ; ModuleID = 'function_def.ml'
+    ; ModuleID = 'Function_def'
     source_filename = "function_def.ml"
 
     @camlFunction_def__mlir_block = global [2 x i64] [i64 1792, i64 1]
     @camlFunction_def__gc_roots = global [2 x ptr] [ptr @camlFunction_def, ptr null]
-    @camlFunction_def__add_5_closure_block = global { i64, ptr, i64, ptr } { i64 4087, ptr @caml_curry2, i64 180143985094819847, ptr @camlFunction_def__add_5_abi }
+    @camlFunction_def__add_5_closure_block = global { i64, ptr, i64, ptr } { i64 4087, ptr @caml_curry2, i64 180143985094819847, ptr @camlFunction_def__add_5 }
     @camlFunction_def__data_begin = global i64 0
     @camlFunction_def__data_end = global i64 0
     @camlFunction_def__code_begin = global i64 0
@@ -119,32 +143,47 @@ let%expect_test "function definition" =
     @camlFunction_def = alias i64, getelementptr inbounds nuw (i8, ptr @camlFunction_def__mlir_block, i64 8)
     @camlFunction_def__add_5_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlFunction_def__add_5_closure_block, i64 8)
 
-    define i64 @camlFunction_def__entry() {
-      call void @caml_initialize(ptr @camlFunction_def, i64 ptrtoint (ptr @camlFunction_def__add_5_closure to i64))
-      ret i64 1
+    define ocamlcc { i64, i64, i64 } @camlFunction_def__entry(i64 %0, i64 %1) gc "statepoint-example" {
+      %3 = alloca i64, i64 1, align 8
+      %4 = alloca i64, i64 1, align 8
+      store i64 %0, ptr %4, align 4
+      store i64 %1, ptr %3, align 4
+      %5 = load i64, ptr %3, align 4
+      %6 = load i64, ptr %4, align 4
+      %7 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %6, i64 %5, ptr @caml_initialize, i64 0, ptr addrspace(1) addrspacecast (ptr @camlFunction_def to ptr addrspace(1)), ptr addrspace(1) addrspacecast (ptr @camlFunction_def__add_5_closure to ptr addrspace(1)))
+      %8 = extractvalue { i64, i64, i64 } %7, 0
+      store i64 %8, ptr %4, align 4
+      %9 = extractvalue { i64, i64, i64 } %7, 1
+      store i64 %9, ptr %3, align 4
+      %10 = extractvalue { i64, i64, i64 } %7, 2
+      %11 = load i64, ptr %3, align 4
+      %12 = load i64, ptr %4, align 4
+      %13 = insertvalue { i64, i64, i64 } undef, i64 %12, 0
+      %14 = insertvalue { i64, i64, i64 } %13, i64 %11, 1
+      %15 = insertvalue { i64, i64, i64 } %14, i64 1, 2
+      ret { i64, i64, i64 } %15
     }
 
-    declare void @caml_initialize(ptr, i64)
+    declare void @caml_initialize()
 
-    define i64 @camlFunction_def__add_5(i64 %0, i64 %1) {
-      %3 = add i64 %0, %1
-      %4 = sub i64 %3, 1
-      ret i64 %4
+    declare void @caml_c_call()
+
+    define ocamlcc { i64, i64, i64 } @camlFunction_def__add_5(i64 %0, i64 %1, i64 %2, i64 %3) gc "statepoint-example" {
+      %5 = alloca i64, i64 1, align 8
+      %6 = alloca i64, i64 1, align 8
+      store i64 %0, ptr %6, align 4
+      store i64 %1, ptr %5, align 4
+      %7 = add i64 %2, %3
+      %8 = sub i64 %7, 1
+      %9 = load i64, ptr %5, align 4
+      %10 = load i64, ptr %6, align 4
+      %11 = insertvalue { i64, i64, i64 } undef, i64 %10, 0
+      %12 = insertvalue { i64, i64, i64 } %11, i64 %9, 1
+      %13 = insertvalue { i64, i64, i64 } %12, i64 %8, 2
+      ret { i64, i64, i64 } %13
     }
 
-    define ocamlcc { i64, i64, i64 } @camlFunction_def__add_5_abi(i64 %0, i64 %1, i64 %2, i64 %3, i64 %4) {
-      %6 = inttoptr i64 %0 to ptr
-      %7 = getelementptr i8, ptr %6, i32 8
-      store i64 %1, ptr %7, align 4
-      %8 = call i64 @camlFunction_def__add_5(i64 %2, i64 %3)
-      %9 = load i64, ptr %7, align 4
-      %10 = insertvalue { i64, i64, i64 } undef, i64 %0, 0
-      %11 = insertvalue { i64, i64, i64 } %10, i64 %9, 1
-      %12 = insertvalue { i64, i64, i64 } %11, i64 %8, 2
-      ret { i64, i64, i64 } %12
-    }
-
-    declare ocamlcc { i64, i64, i64 } @caml_curry2(i64, i64, i64, i64)
+    declare void @caml_curry2()
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}
@@ -197,12 +236,12 @@ let%expect_test "function call" =
   verify_llvm t;
   [%expect
     {|
-    ; ModuleID = 'function_call.ml'
+    ; ModuleID = 'Function_call'
     source_filename = "function_call.ml"
 
     @camlFunction_call__mlir_block = global [3 x i64] [i64 2816, i64 1, i64 1]
     @camlFunction_call__gc_roots = global [2 x ptr] [ptr @camlFunction_call, ptr null]
-    @camlFunction_call__add_5_closure_block = global { i64, ptr, i64, ptr } { i64 4087, ptr @caml_curry2, i64 180143985094819847, ptr @camlFunction_call__add_5_abi }
+    @camlFunction_call__add_5_closure_block = global { i64, ptr, i64, ptr } { i64 4087, ptr @caml_curry2, i64 180143985094819847, ptr @camlFunction_call__add_5 }
     @camlFunction_call__data_begin = global i64 0
     @camlFunction_call__data_end = global i64 0
     @camlFunction_call__code_begin = global i64 0
@@ -211,34 +250,56 @@ let%expect_test "function call" =
     @camlFunction_call = alias i64, getelementptr inbounds nuw (i8, ptr @camlFunction_call__mlir_block, i64 8)
     @camlFunction_call__add_5_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlFunction_call__add_5_closure_block, i64 8)
 
-    define i64 @camlFunction_call__entry() {
-      call void @caml_initialize(ptr @camlFunction_call, i64 ptrtoint (ptr @camlFunction_call__add_5_closure to i64))
-      %1 = call i64 @camlFunction_call__add_5(i64 3, i64 5)
-      store i64 %1, ptr getelementptr (i8, ptr @camlFunction_call, i64 8), align 4
-      ret i64 1
+    define ocamlcc { i64, i64, i64 } @camlFunction_call__entry(i64 %0, i64 %1) gc "statepoint-example" {
+      %3 = alloca i64, i64 1, align 8
+      %4 = alloca i64, i64 1, align 8
+      store i64 %0, ptr %4, align 4
+      store i64 %1, ptr %3, align 4
+      %5 = load i64, ptr %3, align 4
+      %6 = load i64, ptr %4, align 4
+      %7 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %6, i64 %5, ptr @caml_initialize, i64 0, ptr addrspace(1) addrspacecast (ptr @camlFunction_call to ptr addrspace(1)), ptr addrspace(1) addrspacecast (ptr @camlFunction_call__add_5_closure to ptr addrspace(1)))
+      %8 = extractvalue { i64, i64, i64 } %7, 0
+      store i64 %8, ptr %4, align 4
+      %9 = extractvalue { i64, i64, i64 } %7, 1
+      store i64 %9, ptr %3, align 4
+      %10 = extractvalue { i64, i64, i64 } %7, 2
+      %11 = load i64, ptr %3, align 4
+      %12 = load i64, ptr %4, align 4
+      %13 = call ocamlcc { i64, i64, i64 } @camlFunction_call__add_5(i64 %12, i64 %11, i64 3, i64 5)
+      %14 = extractvalue { i64, i64, i64 } %13, 0
+      store i64 %14, ptr %4, align 4
+      %15 = extractvalue { i64, i64, i64 } %13, 1
+      store i64 %15, ptr %3, align 4
+      %16 = extractvalue { i64, i64, i64 } %13, 2
+      store i64 %16, ptr addrspace(1) getelementptr (i8, ptr addrspace(1) addrspacecast (ptr @camlFunction_call to ptr addrspace(1)), i64 8), align 4
+      %17 = load i64, ptr %3, align 4
+      %18 = load i64, ptr %4, align 4
+      %19 = insertvalue { i64, i64, i64 } undef, i64 %18, 0
+      %20 = insertvalue { i64, i64, i64 } %19, i64 %17, 1
+      %21 = insertvalue { i64, i64, i64 } %20, i64 1, 2
+      ret { i64, i64, i64 } %21
     }
 
-    declare void @caml_initialize(ptr, i64)
+    declare void @caml_initialize()
 
-    define i64 @camlFunction_call__add_5(i64 %0, i64 %1) {
-      %3 = add i64 %0, %1
-      %4 = sub i64 %3, 1
-      ret i64 %4
+    declare void @caml_c_call()
+
+    define ocamlcc { i64, i64, i64 } @camlFunction_call__add_5(i64 %0, i64 %1, i64 %2, i64 %3) gc "statepoint-example" {
+      %5 = alloca i64, i64 1, align 8
+      %6 = alloca i64, i64 1, align 8
+      store i64 %0, ptr %6, align 4
+      store i64 %1, ptr %5, align 4
+      %7 = add i64 %2, %3
+      %8 = sub i64 %7, 1
+      %9 = load i64, ptr %5, align 4
+      %10 = load i64, ptr %6, align 4
+      %11 = insertvalue { i64, i64, i64 } undef, i64 %10, 0
+      %12 = insertvalue { i64, i64, i64 } %11, i64 %9, 1
+      %13 = insertvalue { i64, i64, i64 } %12, i64 %8, 2
+      ret { i64, i64, i64 } %13
     }
 
-    define ocamlcc { i64, i64, i64 } @camlFunction_call__add_5_abi(i64 %0, i64 %1, i64 %2, i64 %3, i64 %4) {
-      %6 = inttoptr i64 %0 to ptr
-      %7 = getelementptr i8, ptr %6, i32 8
-      store i64 %1, ptr %7, align 4
-      %8 = call i64 @camlFunction_call__add_5(i64 %2, i64 %3)
-      %9 = load i64, ptr %7, align 4
-      %10 = insertvalue { i64, i64, i64 } undef, i64 %0, 0
-      %11 = insertvalue { i64, i64, i64 } %10, i64 %9, 1
-      %12 = insertvalue { i64, i64, i64 } %11, i64 %8, 2
-      ret { i64, i64, i64 } %12
-    }
-
-    declare ocamlcc { i64, i64, i64 } @caml_curry2(i64, i64, i64, i64)
+    declare void @caml_curry2()
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}
@@ -329,12 +390,12 @@ let%expect_test "function single param" =
   verify_llvm t;
   [%expect
     {|
-    ; ModuleID = 'function_single.ml'
+    ; ModuleID = 'Function_single'
     source_filename = "function_single.ml"
 
     @camlFunction_single__mlir_block = global [3 x i64] [i64 2816, i64 1, i64 1]
     @camlFunction_single__gc_roots = global [2 x ptr] [ptr @camlFunction_single, ptr null]
-    @camlFunction_single__is_neg_5_closure_block = global { i64, ptr, i64 } { i64 3063, ptr @camlFunction_single__is_neg_5_abi, i64 108086391056891909 }
+    @camlFunction_single__is_neg_5_closure_block = global { i64, ptr, i64 } { i64 3063, ptr @camlFunction_single__is_neg_5, i64 108086391056891909 }
     @camlFunction_single__data_begin = global i64 0
     @camlFunction_single__data_end = global i64 0
     @camlFunction_single__code_begin = global i64 0
@@ -343,31 +404,53 @@ let%expect_test "function single param" =
     @camlFunction_single = alias i64, getelementptr inbounds nuw (i8, ptr @camlFunction_single__mlir_block, i64 8)
     @camlFunction_single__is_neg_5_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlFunction_single__is_neg_5_closure_block, i64 8)
 
-    define i64 @camlFunction_single__entry() {
-      call void @caml_initialize(ptr @camlFunction_single, i64 ptrtoint (ptr @camlFunction_single__is_neg_5_closure to i64))
-      %1 = call i64 @camlFunction_single__is_neg_5(i64 -9)
-      store i64 %1, ptr getelementptr (i8, ptr @camlFunction_single, i64 8), align 4
-      ret i64 1
+    define ocamlcc { i64, i64, i64 } @camlFunction_single__entry(i64 %0, i64 %1) gc "statepoint-example" {
+      %3 = alloca i64, i64 1, align 8
+      %4 = alloca i64, i64 1, align 8
+      store i64 %0, ptr %4, align 4
+      store i64 %1, ptr %3, align 4
+      %5 = load i64, ptr %3, align 4
+      %6 = load i64, ptr %4, align 4
+      %7 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %6, i64 %5, ptr @caml_initialize, i64 0, ptr addrspace(1) addrspacecast (ptr @camlFunction_single to ptr addrspace(1)), ptr addrspace(1) addrspacecast (ptr @camlFunction_single__is_neg_5_closure to ptr addrspace(1)))
+      %8 = extractvalue { i64, i64, i64 } %7, 0
+      store i64 %8, ptr %4, align 4
+      %9 = extractvalue { i64, i64, i64 } %7, 1
+      store i64 %9, ptr %3, align 4
+      %10 = extractvalue { i64, i64, i64 } %7, 2
+      %11 = load i64, ptr %3, align 4
+      %12 = load i64, ptr %4, align 4
+      %13 = call ocamlcc { i64, i64, i64 } @camlFunction_single__is_neg_5(i64 %12, i64 %11, i64 -9)
+      %14 = extractvalue { i64, i64, i64 } %13, 0
+      store i64 %14, ptr %4, align 4
+      %15 = extractvalue { i64, i64, i64 } %13, 1
+      store i64 %15, ptr %3, align 4
+      %16 = extractvalue { i64, i64, i64 } %13, 2
+      store i64 %16, ptr addrspace(1) getelementptr (i8, ptr addrspace(1) addrspacecast (ptr @camlFunction_single to ptr addrspace(1)), i64 8), align 4
+      %17 = load i64, ptr %3, align 4
+      %18 = load i64, ptr %4, align 4
+      %19 = insertvalue { i64, i64, i64 } undef, i64 %18, 0
+      %20 = insertvalue { i64, i64, i64 } %19, i64 %17, 1
+      %21 = insertvalue { i64, i64, i64 } %20, i64 1, 2
+      ret { i64, i64, i64 } %21
     }
 
-    declare void @caml_initialize(ptr, i64)
+    declare void @caml_initialize()
 
-    define i64 @camlFunction_single__is_neg_5(i64 %0) {
-      %2 = icmp slt i64 %0, 1
-      %3 = select i1 %2, i64 3, i64 1
-      ret i64 %3
-    }
+    declare void @caml_c_call()
 
-    define ocamlcc { i64, i64, i64 } @camlFunction_single__is_neg_5_abi(i64 %0, i64 %1, i64 %2, i64 %3) {
-      %5 = inttoptr i64 %0 to ptr
-      %6 = getelementptr i8, ptr %5, i32 8
-      store i64 %1, ptr %6, align 4
-      %7 = call i64 @camlFunction_single__is_neg_5(i64 %2)
-      %8 = load i64, ptr %6, align 4
-      %9 = insertvalue { i64, i64, i64 } undef, i64 %0, 0
-      %10 = insertvalue { i64, i64, i64 } %9, i64 %8, 1
-      %11 = insertvalue { i64, i64, i64 } %10, i64 %7, 2
-      ret { i64, i64, i64 } %11
+    define ocamlcc { i64, i64, i64 } @camlFunction_single__is_neg_5(i64 %0, i64 %1, i64 %2) gc "statepoint-example" {
+      %4 = alloca i64, i64 1, align 8
+      %5 = alloca i64, i64 1, align 8
+      store i64 %0, ptr %5, align 4
+      store i64 %1, ptr %4, align 4
+      %6 = icmp slt i64 %2, 1
+      %7 = select i1 %6, i64 3, i64 1
+      %8 = load i64, ptr %4, align 4
+      %9 = load i64, ptr %5, align 4
+      %10 = insertvalue { i64, i64, i64 } undef, i64 %9, 0
+      %11 = insertvalue { i64, i64, i64 } %10, i64 %8, 1
+      %12 = insertvalue { i64, i64, i64 } %11, i64 %7, 2
+      ret { i64, i64, i64 } %12
     }
 
     !llvm.module.flags = !{!0}

@@ -45,26 +45,61 @@ let%expect_test "float" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func @camlFloat__entry() -> i64 {
-        %0 = llvm.mlir.addressof @camlFloat.1 : !llvm.ptr
-        %1 = llvm.getelementptr %0[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %2 = llvm.mlir.addressof @camlFloat : !llvm.ptr
-        %3 = llvm.getelementptr %2[0] : (!llvm.ptr) -> !llvm.ptr, i64
-        %4 = llvm.ptrtoint %1 : !llvm.ptr to i64
-        llvm.call @caml_initialize(%3, %4) : (!llvm.ptr, i64) -> ()
-        %5 = llvm.mlir.constant(1 : i64) : i64
-        %6 = llvm.mlir.addressof @camlFloat.2 : !llvm.ptr
-        %7 = llvm.getelementptr %6[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %8 = llvm.mlir.addressof @camlFloat : !llvm.ptr
-        %9 = llvm.getelementptr %8[1] : (!llvm.ptr) -> !llvm.ptr, i64
-        %10 = llvm.ptrtoint %7 : !llvm.ptr to i64
-        llvm.call @caml_initialize(%9, %10) : (!llvm.ptr, i64) -> ()
-        %11 = llvm.mlir.constant(1 : i64) : i64
-        %12 = llvm.mlir.constant(1 : i64) : i64
-        llvm.return %12 : i64
+      llvm.func cc_10 @camlFloat__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
+        %0 = llvm.mlir.constant(1 : i64) : i64
+        %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
+        %2 = llvm.mlir.constant(1 : i64) : i64
+        %3 = llvm.alloca %2 x i64 : (i64) -> !llvm.ptr
+        llvm.store %arg0, %3 : i64, !llvm.ptr
+        llvm.store %arg1, %1 : i64, !llvm.ptr
+        %4 = llvm.mlir.addressof @camlFloat.1 : !llvm.ptr
+        %5 = llvm.getelementptr %4[8] : (!llvm.ptr) -> !llvm.ptr, i8
+        %6 = llvm.addrspacecast %5 : !llvm.ptr to !llvm.ptr<1>
+        %7 = llvm.mlir.addressof @camlFloat : !llvm.ptr
+        %8 = llvm.addrspacecast %7 : !llvm.ptr to !llvm.ptr<1>
+        %9 = llvm.getelementptr %8[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        %10 = llvm.mlir.addressof @caml_initialize : !llvm.ptr
+        %11 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
+        %12 = llvm.load %1 : !llvm.ptr -> i64
+        %13 = llvm.load %3 : !llvm.ptr -> i64
+        %14 = llvm.mlir.constant(0 : i64) : i64
+        %15 = llvm.call cc_11 %11(%13, %12, %10, %14, %9, %6) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, !llvm.ptr<1>, !llvm.ptr<1>) -> !llvm.struct<(i64, i64, i64)>
+        %16 = llvm.extractvalue %15[0] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %16, %3 : i64, !llvm.ptr
+        %17 = llvm.extractvalue %15[1] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %17, %1 : i64, !llvm.ptr
+        %18 = llvm.extractvalue %15[2] : !llvm.struct<(i64, i64, i64)>
+        %19 = llvm.mlir.constant(1 : i64) : i64
+        %20 = llvm.mlir.addressof @camlFloat.2 : !llvm.ptr
+        %21 = llvm.getelementptr %20[8] : (!llvm.ptr) -> !llvm.ptr, i8
+        %22 = llvm.addrspacecast %21 : !llvm.ptr to !llvm.ptr<1>
+        %23 = llvm.mlir.addressof @camlFloat : !llvm.ptr
+        %24 = llvm.addrspacecast %23 : !llvm.ptr to !llvm.ptr<1>
+        %25 = llvm.getelementptr %24[1] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        %26 = llvm.mlir.addressof @caml_initialize : !llvm.ptr
+        %27 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
+        %28 = llvm.load %1 : !llvm.ptr -> i64
+        %29 = llvm.load %3 : !llvm.ptr -> i64
+        %30 = llvm.mlir.constant(0 : i64) : i64
+        %31 = llvm.call cc_11 %27(%29, %28, %26, %30, %25, %22) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, !llvm.ptr<1>, !llvm.ptr<1>) -> !llvm.struct<(i64, i64, i64)>
+        %32 = llvm.extractvalue %31[0] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %32, %3 : i64, !llvm.ptr
+        %33 = llvm.extractvalue %31[1] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %33, %1 : i64, !llvm.ptr
+        %34 = llvm.extractvalue %31[2] : !llvm.struct<(i64, i64, i64)>
+        %35 = llvm.mlir.constant(1 : i64) : i64
+        %36 = llvm.mlir.constant(1 : i64) : i64
+        %37 = llvm.load %1 : !llvm.ptr -> i64
+        %38 = llvm.load %3 : !llvm.ptr -> i64
+        %39 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
+        %40 = llvm.insertvalue %38, %39[0] : !llvm.struct<(i64, i64, i64)>
+        %41 = llvm.insertvalue %37, %40[1] : !llvm.struct<(i64, i64, i64)>
+        %42 = llvm.insertvalue %36, %41[2] : !llvm.struct<(i64, i64, i64)>
+        llvm.return %42 : !llvm.struct<(i64, i64, i64)>
       }
       llvm.mlir.global external constant @camlFloat.1("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\F8?") {addr_space = 0 : i32}
-      llvm.func @caml_initialize(!llvm.ptr, i64)
+      llvm.func @caml_initialize()
+      llvm.func @caml_c_call()
       llvm.mlir.global external constant @camlFloat.2("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\00@") {addr_space = 0 : i32}
       llvm.mlir.global external @camlFloat__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlFloat__data_end(0 : i64) {addr_space = 0 : i32} : i64
@@ -75,7 +110,7 @@ let%expect_test "float" =
   verify_llvm t;
   [%expect
     {|
-    ; ModuleID = 'float.ml'
+    ; ModuleID = 'Float'
     source_filename = "float.ml"
 
     @camlFloat__mlir_block = global [3 x i64] [i64 2816, i64 1, i64 1]
@@ -89,13 +124,38 @@ let%expect_test "float" =
 
     @camlFloat = alias i64, getelementptr inbounds nuw (i8, ptr @camlFloat__mlir_block, i64 8)
 
-    define i64 @camlFloat__entry() {
-      call void @caml_initialize(ptr @camlFloat, i64 ptrtoint (ptr getelementptr inbounds nuw (i8, ptr @camlFloat.1, i64 8) to i64))
-      call void @caml_initialize(ptr getelementptr (i8, ptr @camlFloat, i64 8), i64 ptrtoint (ptr getelementptr inbounds nuw (i8, ptr @camlFloat.2, i64 8) to i64))
-      ret i64 1
+    define ocamlcc { i64, i64, i64 } @camlFloat__entry(i64 %0, i64 %1) gc "statepoint-example" {
+      %3 = alloca i64, i64 1, align 8
+      %4 = alloca i64, i64 1, align 8
+      store i64 %0, ptr %4, align 4
+      store i64 %1, ptr %3, align 4
+      %5 = load i64, ptr %3, align 4
+      %6 = load i64, ptr %4, align 4
+      %7 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %6, i64 %5, ptr @caml_initialize, i64 0, ptr addrspace(1) addrspacecast (ptr @camlFloat to ptr addrspace(1)), ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat.1, i64 8) to ptr addrspace(1)))
+      %8 = extractvalue { i64, i64, i64 } %7, 0
+      store i64 %8, ptr %4, align 4
+      %9 = extractvalue { i64, i64, i64 } %7, 1
+      store i64 %9, ptr %3, align 4
+      %10 = extractvalue { i64, i64, i64 } %7, 2
+      %11 = load i64, ptr %3, align 4
+      %12 = load i64, ptr %4, align 4
+      %13 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %12, i64 %11, ptr @caml_initialize, i64 0, ptr addrspace(1) getelementptr (i8, ptr addrspace(1) addrspacecast (ptr @camlFloat to ptr addrspace(1)), i64 8), ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat.2, i64 8) to ptr addrspace(1)))
+      %14 = extractvalue { i64, i64, i64 } %13, 0
+      store i64 %14, ptr %4, align 4
+      %15 = extractvalue { i64, i64, i64 } %13, 1
+      store i64 %15, ptr %3, align 4
+      %16 = extractvalue { i64, i64, i64 } %13, 2
+      %17 = load i64, ptr %3, align 4
+      %18 = load i64, ptr %4, align 4
+      %19 = insertvalue { i64, i64, i64 } undef, i64 %18, 0
+      %20 = insertvalue { i64, i64, i64 } %19, i64 %17, 1
+      %21 = insertvalue { i64, i64, i64 } %20, i64 1, 2
+      ret { i64, i64, i64 } %21
     }
 
-    declare void @caml_initialize(ptr, i64)
+    declare void @caml_initialize()
+
+    declare void @caml_c_call()
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}
@@ -153,36 +213,130 @@ let%expect_test "float_arith" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func @camlFloat_arith__entry() -> i64 {
-        %0 = llvm.mlir.addressof @camlFloat_arith.1 : !llvm.ptr
-        %1 = llvm.getelementptr %0[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %2 = llvm.mlir.addressof @camlFloat_arith.2 : !llvm.ptr
-        %3 = llvm.getelementptr %2[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %4 = llvm.mlir.addressof @camlFloat_arith.3 : !llvm.ptr
+      llvm.func cc_10 @camlFloat_arith__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
+        %0 = llvm.mlir.constant(1 : i64) : i64
+        %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
+        %2 = llvm.mlir.constant(1 : i64) : i64
+        %3 = llvm.alloca %2 x i64 : (i64) -> !llvm.ptr
+        llvm.store %arg0, %3 : i64, !llvm.ptr
+        llvm.store %arg1, %1 : i64, !llvm.ptr
+        %4 = llvm.mlir.addressof @camlFloat_arith.1 : !llvm.ptr
         %5 = llvm.getelementptr %4[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %6 = llvm.load %3 : !llvm.ptr -> f64
-        %7 = llvm.load %5 : !llvm.ptr -> f64
-        %8 = llvm.fmul %6, %7 : f64
-        %9 = llvm.call @caml_copy_double(%8) : (f64) -> i64
-        %10 = llvm.inttoptr %9 : i64 to !llvm.ptr
-        %11 = llvm.load %1 : !llvm.ptr -> f64
-        %12 = llvm.load %10 : !llvm.ptr -> f64
-        %13 = llvm.fadd %11, %12 : f64
-        %14 = llvm.call @caml_copy_double(%13) : (f64) -> i64
-        %15 = llvm.inttoptr %14 : i64 to !llvm.ptr
-        %16 = llvm.mlir.addressof @camlFloat_arith : !llvm.ptr
-        %17 = llvm.getelementptr %16[0] : (!llvm.ptr) -> !llvm.ptr, i64
-        %18 = llvm.ptrtoint %15 : !llvm.ptr to i64
-        llvm.call @caml_initialize(%17, %18) : (!llvm.ptr, i64) -> ()
-        %19 = llvm.mlir.constant(1 : i64) : i64
-        %20 = llvm.mlir.constant(1 : i64) : i64
-        llvm.return %20 : i64
+        %6 = llvm.addrspacecast %5 : !llvm.ptr to !llvm.ptr<1>
+        %7 = llvm.mlir.addressof @camlFloat_arith.2 : !llvm.ptr
+        %8 = llvm.getelementptr %7[8] : (!llvm.ptr) -> !llvm.ptr, i8
+        %9 = llvm.addrspacecast %8 : !llvm.ptr to !llvm.ptr<1>
+        %10 = llvm.mlir.addressof @camlFloat_arith.3 : !llvm.ptr
+        %11 = llvm.getelementptr %10[8] : (!llvm.ptr) -> !llvm.ptr, i8
+        %12 = llvm.addrspacecast %11 : !llvm.ptr to !llvm.ptr<1>
+        %13 = llvm.load %9 : !llvm.ptr<1> -> f64
+        %14 = llvm.load %12 : !llvm.ptr<1> -> f64
+        %15 = llvm.fmul %13, %14 : f64
+        %16 = llvm.load %1 : !llvm.ptr -> i64
+        %17 = llvm.mlir.constant(16 : i64) : i64
+        %18 = llvm.sub %16, %17 : i64
+        %19 = llvm.load %3 : !llvm.ptr -> i64
+        %20 = llvm.inttoptr %19 : i64 to !llvm.ptr
+        %21 = llvm.getelementptr %20[0] : (!llvm.ptr) -> !llvm.ptr, i8
+        %22 = llvm.load %21 : !llvm.ptr -> i64
+        %23 = llvm.icmp "uge" %18, %22 : i64
+        llvm.cond_br %23, ^bb1, ^bb2
+      ^bb1:  // pred: ^bb0
+        llvm.store %18, %1 : i64, !llvm.ptr
+        %24 = llvm.inttoptr %18 : i64 to !llvm.ptr
+        %25 = llvm.mlir.constant(1277 : i64) : i64
+        llvm.store %25, %24 : i64, !llvm.ptr
+        %26 = llvm.mlir.constant(8 : i64) : i64
+        %27 = llvm.add %18, %26 : i64
+        %28 = llvm.inttoptr %27 : i64 to !llvm.ptr<1>
+        llvm.br ^bb3(%28 : !llvm.ptr<1>)
+      ^bb2:  // pred: ^bb0
+        %29 = llvm.mlir.constant(253 : i32) : i32
+        %30 = llvm.mlir.constant(1 : i64) : i64
+        %31 = llvm.mlir.addressof @caml_alloc_small : !llvm.ptr
+        %32 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
+        %33 = llvm.load %1 : !llvm.ptr -> i64
+        %34 = llvm.load %3 : !llvm.ptr -> i64
+        %35 = llvm.mlir.constant(0 : i64) : i64
+        %36 = llvm.call cc_11 %32(%34, %33, %31, %35, %30, %29) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, i64, i32) -> !llvm.struct<(i64, i64, ptr<1>)>
+        %37 = llvm.extractvalue %36[0] : !llvm.struct<(i64, i64, ptr<1>)>
+        llvm.store %37, %3 : i64, !llvm.ptr
+        %38 = llvm.extractvalue %36[1] : !llvm.struct<(i64, i64, ptr<1>)>
+        llvm.store %38, %1 : i64, !llvm.ptr
+        %39 = llvm.extractvalue %36[2] : !llvm.struct<(i64, i64, ptr<1>)>
+        llvm.br ^bb3(%39 : !llvm.ptr<1>)
+      ^bb3(%40: !llvm.ptr<1>):  // 2 preds: ^bb1, ^bb2
+        %41 = llvm.getelementptr %40[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %15, %41 : f64, !llvm.ptr<1>
+        %42 = llvm.load %6 : !llvm.ptr<1> -> f64
+        %43 = llvm.load %40 : !llvm.ptr<1> -> f64
+        %44 = llvm.fadd %42, %43 : f64
+        %45 = llvm.load %1 : !llvm.ptr -> i64
+        %46 = llvm.mlir.constant(16 : i64) : i64
+        %47 = llvm.sub %45, %46 : i64
+        %48 = llvm.load %3 : !llvm.ptr -> i64
+        %49 = llvm.inttoptr %48 : i64 to !llvm.ptr
+        %50 = llvm.getelementptr %49[0] : (!llvm.ptr) -> !llvm.ptr, i8
+        %51 = llvm.load %50 : !llvm.ptr -> i64
+        %52 = llvm.icmp "uge" %47, %51 : i64
+        llvm.cond_br %52, ^bb4, ^bb5
+      ^bb4:  // pred: ^bb3
+        llvm.store %47, %1 : i64, !llvm.ptr
+        %53 = llvm.inttoptr %47 : i64 to !llvm.ptr
+        %54 = llvm.mlir.constant(1277 : i64) : i64
+        llvm.store %54, %53 : i64, !llvm.ptr
+        %55 = llvm.mlir.constant(8 : i64) : i64
+        %56 = llvm.add %47, %55 : i64
+        %57 = llvm.inttoptr %56 : i64 to !llvm.ptr<1>
+        llvm.br ^bb6(%57 : !llvm.ptr<1>)
+      ^bb5:  // pred: ^bb3
+        %58 = llvm.mlir.constant(253 : i32) : i32
+        %59 = llvm.mlir.constant(1 : i64) : i64
+        %60 = llvm.mlir.addressof @caml_alloc_small : !llvm.ptr
+        %61 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
+        %62 = llvm.load %1 : !llvm.ptr -> i64
+        %63 = llvm.load %3 : !llvm.ptr -> i64
+        %64 = llvm.mlir.constant(0 : i64) : i64
+        %65 = llvm.call cc_11 %61(%63, %62, %60, %64, %59, %58) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, i64, i32) -> !llvm.struct<(i64, i64, ptr<1>)>
+        %66 = llvm.extractvalue %65[0] : !llvm.struct<(i64, i64, ptr<1>)>
+        llvm.store %66, %3 : i64, !llvm.ptr
+        %67 = llvm.extractvalue %65[1] : !llvm.struct<(i64, i64, ptr<1>)>
+        llvm.store %67, %1 : i64, !llvm.ptr
+        %68 = llvm.extractvalue %65[2] : !llvm.struct<(i64, i64, ptr<1>)>
+        llvm.br ^bb6(%68 : !llvm.ptr<1>)
+      ^bb6(%69: !llvm.ptr<1>):  // 2 preds: ^bb4, ^bb5
+        %70 = llvm.getelementptr %69[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %44, %70 : f64, !llvm.ptr<1>
+        %71 = llvm.mlir.addressof @camlFloat_arith : !llvm.ptr
+        %72 = llvm.addrspacecast %71 : !llvm.ptr to !llvm.ptr<1>
+        %73 = llvm.getelementptr %72[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        %74 = llvm.mlir.addressof @caml_initialize : !llvm.ptr
+        %75 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
+        %76 = llvm.load %1 : !llvm.ptr -> i64
+        %77 = llvm.load %3 : !llvm.ptr -> i64
+        %78 = llvm.mlir.constant(0 : i64) : i64
+        %79 = llvm.call cc_11 %75(%77, %76, %74, %78, %73, %69) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, !llvm.ptr<1>, !llvm.ptr<1>) -> !llvm.struct<(i64, i64, i64)>
+        %80 = llvm.extractvalue %79[0] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %80, %3 : i64, !llvm.ptr
+        %81 = llvm.extractvalue %79[1] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %81, %1 : i64, !llvm.ptr
+        %82 = llvm.extractvalue %79[2] : !llvm.struct<(i64, i64, i64)>
+        %83 = llvm.mlir.constant(1 : i64) : i64
+        %84 = llvm.mlir.constant(1 : i64) : i64
+        %85 = llvm.load %1 : !llvm.ptr -> i64
+        %86 = llvm.load %3 : !llvm.ptr -> i64
+        %87 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
+        %88 = llvm.insertvalue %86, %87[0] : !llvm.struct<(i64, i64, i64)>
+        %89 = llvm.insertvalue %85, %88[1] : !llvm.struct<(i64, i64, i64)>
+        %90 = llvm.insertvalue %84, %89[2] : !llvm.struct<(i64, i64, i64)>
+        llvm.return %90 : !llvm.struct<(i64, i64, i64)>
       }
       llvm.mlir.global external constant @camlFloat_arith.1("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\F8?") {addr_space = 0 : i32}
       llvm.mlir.global external constant @camlFloat_arith.2("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\00@") {addr_space = 0 : i32}
       llvm.mlir.global external constant @camlFloat_arith.3("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\08@") {addr_space = 0 : i32}
-      llvm.func @caml_copy_double(f64) -> i64
-      llvm.func @caml_initialize(!llvm.ptr, i64)
+      llvm.func @caml_alloc_small()
+      llvm.func @caml_c_call()
+      llvm.func @caml_initialize()
       llvm.mlir.global external @camlFloat_arith__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlFloat_arith__data_end(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlFloat_arith__code_begin(0 : i64) {addr_space = 0 : i32} : i64
@@ -192,7 +346,7 @@ let%expect_test "float_arith" =
   verify_llvm t;
   [%expect
     {|
-    ; ModuleID = 'float_arith.ml'
+    ; ModuleID = 'Float_arith'
     source_filename = "float_arith.ml"
 
     @camlFloat_arith__mlir_block = global [2 x i64] [i64 1792, i64 1]
@@ -207,25 +361,102 @@ let%expect_test "float_arith" =
 
     @camlFloat_arith = alias i64, getelementptr inbounds nuw (i8, ptr @camlFloat_arith__mlir_block, i64 8)
 
-    define i64 @camlFloat_arith__entry() {
-      %1 = load double, ptr getelementptr inbounds nuw (i8, ptr @camlFloat_arith.2, i64 8), align 8
-      %2 = load double, ptr getelementptr inbounds nuw (i8, ptr @camlFloat_arith.3, i64 8), align 8
-      %3 = fmul double %1, %2
-      %4 = call i64 @caml_copy_double(double %3)
-      %5 = inttoptr i64 %4 to ptr
-      %6 = load double, ptr getelementptr inbounds nuw (i8, ptr @camlFloat_arith.1, i64 8), align 8
-      %7 = load double, ptr %5, align 8
-      %8 = fadd double %6, %7
-      %9 = call i64 @caml_copy_double(double %8)
-      %10 = inttoptr i64 %9 to ptr
-      %11 = ptrtoint ptr %10 to i64
-      call void @caml_initialize(ptr @camlFloat_arith, i64 %11)
-      ret i64 1
+    define ocamlcc { i64, i64, i64 } @camlFloat_arith__entry(i64 %0, i64 %1) gc "statepoint-example" {
+      %3 = alloca i64, i64 1, align 8
+      %4 = alloca i64, i64 1, align 8
+      store i64 %0, ptr %4, align 4
+      store i64 %1, ptr %3, align 4
+      %5 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_arith.2, i64 8) to ptr addrspace(1)), align 8
+      %6 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_arith.3, i64 8) to ptr addrspace(1)), align 8
+      %7 = fmul double %5, %6
+      %8 = load i64, ptr %3, align 4
+      %9 = sub i64 %8, 16
+      %10 = load i64, ptr %4, align 4
+      %11 = inttoptr i64 %10 to ptr
+      %12 = getelementptr i8, ptr %11, i32 0
+      %13 = load i64, ptr %12, align 4
+      %14 = icmp uge i64 %9, %13
+      br i1 %14, label %15, label %19
+
+    15:                                               ; preds = %2
+      store i64 %9, ptr %3, align 4
+      %16 = inttoptr i64 %9 to ptr
+      store i64 1277, ptr %16, align 4
+      %17 = add i64 %9, 8
+      %18 = inttoptr i64 %17 to ptr addrspace(1)
+      br label %26
+
+    19:                                               ; preds = %2
+      %20 = load i64, ptr %3, align 4
+      %21 = load i64, ptr %4, align 4
+      %22 = call cc129 { i64, i64, ptr addrspace(1) } @caml_c_call(i64 %21, i64 %20, ptr @caml_alloc_small, i64 0, i64 1, i32 253)
+      %23 = extractvalue { i64, i64, ptr addrspace(1) } %22, 0
+      store i64 %23, ptr %4, align 4
+      %24 = extractvalue { i64, i64, ptr addrspace(1) } %22, 1
+      store i64 %24, ptr %3, align 4
+      %25 = extractvalue { i64, i64, ptr addrspace(1) } %22, 2
+      br label %26
+
+    26:                                               ; preds = %15, %19
+      %27 = phi ptr addrspace(1) [ %25, %19 ], [ %18, %15 ]
+      %28 = getelementptr i64, ptr addrspace(1) %27, i32 0
+      store double %7, ptr addrspace(1) %28, align 8
+      %29 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_arith.1, i64 8) to ptr addrspace(1)), align 8
+      %30 = load double, ptr addrspace(1) %27, align 8
+      %31 = fadd double %29, %30
+      %32 = load i64, ptr %3, align 4
+      %33 = sub i64 %32, 16
+      %34 = load i64, ptr %4, align 4
+      %35 = inttoptr i64 %34 to ptr
+      %36 = getelementptr i8, ptr %35, i32 0
+      %37 = load i64, ptr %36, align 4
+      %38 = icmp uge i64 %33, %37
+      br i1 %38, label %39, label %43
+
+    39:                                               ; preds = %26
+      store i64 %33, ptr %3, align 4
+      %40 = inttoptr i64 %33 to ptr
+      store i64 1277, ptr %40, align 4
+      %41 = add i64 %33, 8
+      %42 = inttoptr i64 %41 to ptr addrspace(1)
+      br label %50
+
+    43:                                               ; preds = %26
+      %44 = load i64, ptr %3, align 4
+      %45 = load i64, ptr %4, align 4
+      %46 = call cc129 { i64, i64, ptr addrspace(1) } @caml_c_call(i64 %45, i64 %44, ptr @caml_alloc_small, i64 0, i64 1, i32 253)
+      %47 = extractvalue { i64, i64, ptr addrspace(1) } %46, 0
+      store i64 %47, ptr %4, align 4
+      %48 = extractvalue { i64, i64, ptr addrspace(1) } %46, 1
+      store i64 %48, ptr %3, align 4
+      %49 = extractvalue { i64, i64, ptr addrspace(1) } %46, 2
+      br label %50
+
+    50:                                               ; preds = %39, %43
+      %51 = phi ptr addrspace(1) [ %49, %43 ], [ %42, %39 ]
+      %52 = getelementptr i64, ptr addrspace(1) %51, i32 0
+      store double %31, ptr addrspace(1) %52, align 8
+      %53 = load i64, ptr %3, align 4
+      %54 = load i64, ptr %4, align 4
+      %55 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %54, i64 %53, ptr @caml_initialize, i64 0, ptr addrspace(1) addrspacecast (ptr @camlFloat_arith to ptr addrspace(1)), ptr addrspace(1) %51)
+      %56 = extractvalue { i64, i64, i64 } %55, 0
+      store i64 %56, ptr %4, align 4
+      %57 = extractvalue { i64, i64, i64 } %55, 1
+      store i64 %57, ptr %3, align 4
+      %58 = extractvalue { i64, i64, i64 } %55, 2
+      %59 = load i64, ptr %3, align 4
+      %60 = load i64, ptr %4, align 4
+      %61 = insertvalue { i64, i64, i64 } undef, i64 %60, 0
+      %62 = insertvalue { i64, i64, i64 } %61, i64 %59, 1
+      %63 = insertvalue { i64, i64, i64 } %62, i64 1, 2
+      ret { i64, i64, i64 } %63
     }
 
-    declare i64 @caml_copy_double(double)
+    declare void @caml_alloc_small()
 
-    declare void @caml_initialize(ptr, i64)
+    declare void @caml_c_call()
+
+    declare void @caml_initialize()
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}
@@ -323,65 +554,89 @@ let%expect_test "float_cmp" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func @camlFloat_cmp__entry() -> i64 {
-        %0 = llvm.mlir.addressof @camlFloat_cmp.1 : !llvm.ptr
-        %1 = llvm.getelementptr %0[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %2 = llvm.mlir.addressof @camlFloat_cmp.2 : !llvm.ptr
-        %3 = llvm.getelementptr %2[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %4 = llvm.load %1 : !llvm.ptr -> f64
-        %5 = llvm.load %3 : !llvm.ptr -> f64
-        %6 = llvm.fcmp "olt" %4, %5 : f64
-        %7 = llvm.mlir.constant(3 : i64) : i64
-        %8 = llvm.mlir.constant(1 : i64) : i64
-        %9 = llvm.select %6, %7, %8 : i1, i64
-        %10 = llvm.mlir.addressof @camlFloat_cmp : !llvm.ptr
-        %11 = llvm.getelementptr %10[0] : (!llvm.ptr) -> !llvm.ptr, i64
-        llvm.store %9, %11 : i64, !llvm.ptr
-        %12 = llvm.mlir.constant(1 : i64) : i64
-        %13 = llvm.mlir.addressof @camlFloat_cmp.3 : !llvm.ptr
-        %14 = llvm.getelementptr %13[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %15 = llvm.mlir.addressof @camlFloat_cmp.4 : !llvm.ptr
-        %16 = llvm.getelementptr %15[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %17 = llvm.load %14 : !llvm.ptr -> f64
-        %18 = llvm.load %16 : !llvm.ptr -> f64
-        %19 = llvm.fcmp "ole" %17, %18 : f64
-        %20 = llvm.mlir.constant(3 : i64) : i64
-        %21 = llvm.mlir.constant(1 : i64) : i64
-        %22 = llvm.select %19, %20, %21 : i1, i64
-        %23 = llvm.mlir.addressof @camlFloat_cmp : !llvm.ptr
-        %24 = llvm.getelementptr %23[1] : (!llvm.ptr) -> !llvm.ptr, i64
-        llvm.store %22, %24 : i64, !llvm.ptr
-        %25 = llvm.mlir.constant(1 : i64) : i64
-        %26 = llvm.mlir.addressof @camlFloat_cmp.5 : !llvm.ptr
-        %27 = llvm.getelementptr %26[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %28 = llvm.mlir.addressof @camlFloat_cmp.6 : !llvm.ptr
-        %29 = llvm.getelementptr %28[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %30 = llvm.load %27 : !llvm.ptr -> f64
-        %31 = llvm.load %29 : !llvm.ptr -> f64
-        %32 = llvm.fcmp "oge" %30, %31 : f64
-        %33 = llvm.mlir.constant(3 : i64) : i64
-        %34 = llvm.mlir.constant(1 : i64) : i64
-        %35 = llvm.select %32, %33, %34 : i1, i64
-        %36 = llvm.mlir.addressof @camlFloat_cmp : !llvm.ptr
-        %37 = llvm.getelementptr %36[2] : (!llvm.ptr) -> !llvm.ptr, i64
-        llvm.store %35, %37 : i64, !llvm.ptr
-        %38 = llvm.mlir.constant(1 : i64) : i64
-        %39 = llvm.mlir.addressof @camlFloat_cmp.7 : !llvm.ptr
+      llvm.func cc_10 @camlFloat_cmp__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
+        %0 = llvm.mlir.constant(1 : i64) : i64
+        %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
+        %2 = llvm.mlir.constant(1 : i64) : i64
+        %3 = llvm.alloca %2 x i64 : (i64) -> !llvm.ptr
+        llvm.store %arg0, %3 : i64, !llvm.ptr
+        llvm.store %arg1, %1 : i64, !llvm.ptr
+        %4 = llvm.mlir.addressof @camlFloat_cmp.1 : !llvm.ptr
+        %5 = llvm.getelementptr %4[8] : (!llvm.ptr) -> !llvm.ptr, i8
+        %6 = llvm.addrspacecast %5 : !llvm.ptr to !llvm.ptr<1>
+        %7 = llvm.mlir.addressof @camlFloat_cmp.2 : !llvm.ptr
+        %8 = llvm.getelementptr %7[8] : (!llvm.ptr) -> !llvm.ptr, i8
+        %9 = llvm.addrspacecast %8 : !llvm.ptr to !llvm.ptr<1>
+        %10 = llvm.load %6 : !llvm.ptr<1> -> f64
+        %11 = llvm.load %9 : !llvm.ptr<1> -> f64
+        %12 = llvm.fcmp "olt" %10, %11 : f64
+        %13 = llvm.mlir.constant(3 : i64) : i64
+        %14 = llvm.mlir.constant(1 : i64) : i64
+        %15 = llvm.select %12, %13, %14 : i1, i64
+        %16 = llvm.mlir.addressof @camlFloat_cmp : !llvm.ptr
+        %17 = llvm.addrspacecast %16 : !llvm.ptr to !llvm.ptr<1>
+        %18 = llvm.getelementptr %17[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %15, %18 : i64, !llvm.ptr<1>
+        %19 = llvm.mlir.constant(1 : i64) : i64
+        %20 = llvm.mlir.addressof @camlFloat_cmp.3 : !llvm.ptr
+        %21 = llvm.getelementptr %20[8] : (!llvm.ptr) -> !llvm.ptr, i8
+        %22 = llvm.addrspacecast %21 : !llvm.ptr to !llvm.ptr<1>
+        %23 = llvm.mlir.addressof @camlFloat_cmp.4 : !llvm.ptr
+        %24 = llvm.getelementptr %23[8] : (!llvm.ptr) -> !llvm.ptr, i8
+        %25 = llvm.addrspacecast %24 : !llvm.ptr to !llvm.ptr<1>
+        %26 = llvm.load %22 : !llvm.ptr<1> -> f64
+        %27 = llvm.load %25 : !llvm.ptr<1> -> f64
+        %28 = llvm.fcmp "ole" %26, %27 : f64
+        %29 = llvm.mlir.constant(3 : i64) : i64
+        %30 = llvm.mlir.constant(1 : i64) : i64
+        %31 = llvm.select %28, %29, %30 : i1, i64
+        %32 = llvm.mlir.addressof @camlFloat_cmp : !llvm.ptr
+        %33 = llvm.addrspacecast %32 : !llvm.ptr to !llvm.ptr<1>
+        %34 = llvm.getelementptr %33[1] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %31, %34 : i64, !llvm.ptr<1>
+        %35 = llvm.mlir.constant(1 : i64) : i64
+        %36 = llvm.mlir.addressof @camlFloat_cmp.5 : !llvm.ptr
+        %37 = llvm.getelementptr %36[8] : (!llvm.ptr) -> !llvm.ptr, i8
+        %38 = llvm.addrspacecast %37 : !llvm.ptr to !llvm.ptr<1>
+        %39 = llvm.mlir.addressof @camlFloat_cmp.6 : !llvm.ptr
         %40 = llvm.getelementptr %39[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %41 = llvm.mlir.addressof @camlFloat_cmp.8 : !llvm.ptr
-        %42 = llvm.getelementptr %41[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %43 = llvm.load %40 : !llvm.ptr -> f64
-        %44 = llvm.load %42 : !llvm.ptr -> f64
-        %45 = llvm.fcmp "oeq" %43, %44 : f64
-        %46 = llvm.mlir.constant(3 : i64) : i64
-        %47 = llvm.mlir.constant(1 : i64) : i64
-        %48 = llvm.select %45, %46, %47 : i1, i64
-        %49 = llvm.mlir.addressof @camlFloat_cmp : !llvm.ptr
-        %50 = llvm.getelementptr %49[3] : (!llvm.ptr) -> !llvm.ptr, i64
-        llvm.store %48, %50 : i64, !llvm.ptr
+        %41 = llvm.addrspacecast %40 : !llvm.ptr to !llvm.ptr<1>
+        %42 = llvm.load %38 : !llvm.ptr<1> -> f64
+        %43 = llvm.load %41 : !llvm.ptr<1> -> f64
+        %44 = llvm.fcmp "oge" %42, %43 : f64
+        %45 = llvm.mlir.constant(3 : i64) : i64
+        %46 = llvm.mlir.constant(1 : i64) : i64
+        %47 = llvm.select %44, %45, %46 : i1, i64
+        %48 = llvm.mlir.addressof @camlFloat_cmp : !llvm.ptr
+        %49 = llvm.addrspacecast %48 : !llvm.ptr to !llvm.ptr<1>
+        %50 = llvm.getelementptr %49[2] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %47, %50 : i64, !llvm.ptr<1>
         %51 = llvm.mlir.constant(1 : i64) : i64
-        %52 = llvm.mlir.constant(1 : i64) : i64
-        llvm.return %52 : i64
+        %52 = llvm.mlir.addressof @camlFloat_cmp.7 : !llvm.ptr
+        %53 = llvm.getelementptr %52[8] : (!llvm.ptr) -> !llvm.ptr, i8
+        %54 = llvm.addrspacecast %53 : !llvm.ptr to !llvm.ptr<1>
+        %55 = llvm.mlir.addressof @camlFloat_cmp.8 : !llvm.ptr
+        %56 = llvm.getelementptr %55[8] : (!llvm.ptr) -> !llvm.ptr, i8
+        %57 = llvm.addrspacecast %56 : !llvm.ptr to !llvm.ptr<1>
+        %58 = llvm.load %54 : !llvm.ptr<1> -> f64
+        %59 = llvm.load %57 : !llvm.ptr<1> -> f64
+        %60 = llvm.fcmp "oeq" %58, %59 : f64
+        %61 = llvm.mlir.constant(3 : i64) : i64
+        %62 = llvm.mlir.constant(1 : i64) : i64
+        %63 = llvm.select %60, %61, %62 : i1, i64
+        %64 = llvm.mlir.addressof @camlFloat_cmp : !llvm.ptr
+        %65 = llvm.addrspacecast %64 : !llvm.ptr to !llvm.ptr<1>
+        %66 = llvm.getelementptr %65[3] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %63, %66 : i64, !llvm.ptr<1>
+        %67 = llvm.mlir.constant(1 : i64) : i64
+        %68 = llvm.mlir.constant(1 : i64) : i64
+        %69 = llvm.load %1 : !llvm.ptr -> i64
+        %70 = llvm.load %3 : !llvm.ptr -> i64
+        %71 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
+        %72 = llvm.insertvalue %70, %71[0] : !llvm.struct<(i64, i64, i64)>
+        %73 = llvm.insertvalue %69, %72[1] : !llvm.struct<(i64, i64, i64)>
+        %74 = llvm.insertvalue %68, %73[2] : !llvm.struct<(i64, i64, i64)>
+        llvm.return %74 : !llvm.struct<(i64, i64, i64)>
       }
       llvm.mlir.global external constant @camlFloat_cmp.1("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\F8?") {addr_space = 0 : i32}
       llvm.mlir.global external constant @camlFloat_cmp.2("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\00@") {addr_space = 0 : i32}
@@ -400,7 +655,7 @@ let%expect_test "float_cmp" =
   verify_llvm t;
   [%expect
     {|
-    ; ModuleID = 'float_cmp.ml'
+    ; ModuleID = 'Float_cmp'
     source_filename = "float_cmp.ml"
 
     @camlFloat_cmp__mlir_block = global [5 x i64] [i64 4864, i64 1, i64 1, i64 1, i64 1]
@@ -420,28 +675,37 @@ let%expect_test "float_cmp" =
 
     @camlFloat_cmp = alias i64, getelementptr inbounds nuw (i8, ptr @camlFloat_cmp__mlir_block, i64 8)
 
-    define i64 @camlFloat_cmp__entry() {
-      %1 = load double, ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.1, i64 8), align 8
-      %2 = load double, ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.2, i64 8), align 8
-      %3 = fcmp olt double %1, %2
-      %4 = select i1 %3, i64 3, i64 1
-      store i64 %4, ptr @camlFloat_cmp, align 4
-      %5 = load double, ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.3, i64 8), align 8
-      %6 = load double, ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.4, i64 8), align 8
-      %7 = fcmp ole double %5, %6
+    define ocamlcc { i64, i64, i64 } @camlFloat_cmp__entry(i64 %0, i64 %1) gc "statepoint-example" {
+      %3 = alloca i64, i64 1, align 8
+      %4 = alloca i64, i64 1, align 8
+      store i64 %0, ptr %4, align 4
+      store i64 %1, ptr %3, align 4
+      %5 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.1, i64 8) to ptr addrspace(1)), align 8
+      %6 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.2, i64 8) to ptr addrspace(1)), align 8
+      %7 = fcmp olt double %5, %6
       %8 = select i1 %7, i64 3, i64 1
-      store i64 %8, ptr getelementptr (i8, ptr @camlFloat_cmp, i64 8), align 4
-      %9 = load double, ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.5, i64 8), align 8
-      %10 = load double, ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.6, i64 8), align 8
-      %11 = fcmp oge double %9, %10
+      store i64 %8, ptr addrspace(1) addrspacecast (ptr @camlFloat_cmp to ptr addrspace(1)), align 4
+      %9 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.3, i64 8) to ptr addrspace(1)), align 8
+      %10 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.4, i64 8) to ptr addrspace(1)), align 8
+      %11 = fcmp ole double %9, %10
       %12 = select i1 %11, i64 3, i64 1
-      store i64 %12, ptr getelementptr (i8, ptr @camlFloat_cmp, i64 16), align 4
-      %13 = load double, ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.7, i64 8), align 8
-      %14 = load double, ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.8, i64 8), align 8
-      %15 = fcmp oeq double %13, %14
+      store i64 %12, ptr addrspace(1) getelementptr (i8, ptr addrspace(1) addrspacecast (ptr @camlFloat_cmp to ptr addrspace(1)), i64 8), align 4
+      %13 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.5, i64 8) to ptr addrspace(1)), align 8
+      %14 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.6, i64 8) to ptr addrspace(1)), align 8
+      %15 = fcmp oge double %13, %14
       %16 = select i1 %15, i64 3, i64 1
-      store i64 %16, ptr getelementptr (i8, ptr @camlFloat_cmp, i64 24), align 4
-      ret i64 1
+      store i64 %16, ptr addrspace(1) getelementptr (i8, ptr addrspace(1) addrspacecast (ptr @camlFloat_cmp to ptr addrspace(1)), i64 16), align 4
+      %17 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.7, i64 8) to ptr addrspace(1)), align 8
+      %18 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.8, i64 8) to ptr addrspace(1)), align 8
+      %19 = fcmp oeq double %17, %18
+      %20 = select i1 %19, i64 3, i64 1
+      store i64 %20, ptr addrspace(1) getelementptr (i8, ptr addrspace(1) addrspacecast (ptr @camlFloat_cmp to ptr addrspace(1)), i64 24), align 4
+      %21 = load i64, ptr %3, align 4
+      %22 = load i64, ptr %4, align 4
+      %23 = insertvalue { i64, i64, i64 } undef, i64 %22, 0
+      %24 = insertvalue { i64, i64, i64 } %23, i64 %21, 1
+      %25 = insertvalue { i64, i64, i64 } %24, i64 1, 2
+      ret { i64, i64, i64 } %25
     }
 
     !llvm.module.flags = !{!0}

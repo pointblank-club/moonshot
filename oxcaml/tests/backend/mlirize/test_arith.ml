@@ -49,24 +49,37 @@ let%expect_test "arithmetic" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func @camlArith__entry() -> i64 {
-        %0 = llvm.mlir.constant(3 : i64) : i64
-        %1 = llvm.mlir.constant(5 : i64) : i64
-        %2 = llvm.mlir.constant(7 : i64) : i64
-        %3 = llvm.mlir.constant(1 : i64) : i64
-        %4 = llvm.sub %1, %3 : i64
-        %5 = llvm.ashr %2, %3 : i64
-        %6 = llvm.mul %4, %5 : i64
-        %7 = llvm.add %6, %3 : i64
-        %8 = llvm.add %0, %7 : i64
-        %9 = llvm.mlir.constant(1 : i64) : i64
-        %10 = llvm.sub %8, %9 : i64
-        %11 = llvm.mlir.addressof @camlArith : !llvm.ptr
-        %12 = llvm.getelementptr %11[0] : (!llvm.ptr) -> !llvm.ptr, i64
-        llvm.store %10, %12 : i64, !llvm.ptr
+      llvm.func cc_10 @camlArith__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
+        %0 = llvm.mlir.constant(1 : i64) : i64
+        %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
+        %2 = llvm.mlir.constant(1 : i64) : i64
+        %3 = llvm.alloca %2 x i64 : (i64) -> !llvm.ptr
+        llvm.store %arg0, %3 : i64, !llvm.ptr
+        llvm.store %arg1, %1 : i64, !llvm.ptr
+        %4 = llvm.mlir.constant(3 : i64) : i64
+        %5 = llvm.mlir.constant(5 : i64) : i64
+        %6 = llvm.mlir.constant(7 : i64) : i64
+        %7 = llvm.mlir.constant(1 : i64) : i64
+        %8 = llvm.sub %5, %7 : i64
+        %9 = llvm.ashr %6, %7 : i64
+        %10 = llvm.mul %8, %9 : i64
+        %11 = llvm.add %10, %7 : i64
+        %12 = llvm.add %4, %11 : i64
         %13 = llvm.mlir.constant(1 : i64) : i64
-        %14 = llvm.mlir.constant(1 : i64) : i64
-        llvm.return %14 : i64
+        %14 = llvm.sub %12, %13 : i64
+        %15 = llvm.mlir.addressof @camlArith : !llvm.ptr
+        %16 = llvm.addrspacecast %15 : !llvm.ptr to !llvm.ptr<1>
+        %17 = llvm.getelementptr %16[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %14, %17 : i64, !llvm.ptr<1>
+        %18 = llvm.mlir.constant(1 : i64) : i64
+        %19 = llvm.mlir.constant(1 : i64) : i64
+        %20 = llvm.load %1 : !llvm.ptr -> i64
+        %21 = llvm.load %3 : !llvm.ptr -> i64
+        %22 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
+        %23 = llvm.insertvalue %21, %22[0] : !llvm.struct<(i64, i64, i64)>
+        %24 = llvm.insertvalue %20, %23[1] : !llvm.struct<(i64, i64, i64)>
+        %25 = llvm.insertvalue %19, %24[2] : !llvm.struct<(i64, i64, i64)>
+        llvm.return %25 : !llvm.struct<(i64, i64, i64)>
       }
       llvm.mlir.global external @camlArith__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlArith__data_end(0 : i64) {addr_space = 0 : i32} : i64
@@ -77,7 +90,7 @@ let%expect_test "arithmetic" =
   verify_llvm t;
   [%expect
     {|
-    ; ModuleID = 'arith.ml'
+    ; ModuleID = 'Arith'
     source_filename = "arith.ml"
 
     @camlArith__mlir_block = global [2 x i64] [i64 1792, i64 1]
@@ -89,9 +102,18 @@ let%expect_test "arithmetic" =
 
     @camlArith = alias i64, getelementptr inbounds nuw (i8, ptr @camlArith__mlir_block, i64 8)
 
-    define i64 @camlArith__entry() {
-      store i64 15, ptr @camlArith, align 4
-      ret i64 1
+    define ocamlcc { i64, i64, i64 } @camlArith__entry(i64 %0, i64 %1) gc "statepoint-example" {
+      %3 = alloca i64, i64 1, align 8
+      %4 = alloca i64, i64 1, align 8
+      store i64 %0, ptr %4, align 4
+      store i64 %1, ptr %3, align 4
+      store i64 15, ptr addrspace(1) addrspacecast (ptr @camlArith to ptr addrspace(1)), align 4
+      %5 = load i64, ptr %3, align 4
+      %6 = load i64, ptr %4, align 4
+      %7 = insertvalue { i64, i64, i64 } undef, i64 %6, 0
+      %8 = insertvalue { i64, i64, i64 } %7, i64 %5, 1
+      %9 = insertvalue { i64, i64, i64 } %8, i64 1, 2
+      ret { i64, i64, i64 } %9
     }
 
     !llvm.module.flags = !{!0}

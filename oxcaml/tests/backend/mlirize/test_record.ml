@@ -49,12 +49,12 @@ let%expect_test "record_boxed_ir" =
   verify_llvm t;
   [%expect
     {|
-    ; ModuleID = 'record_boxed_ir.ml'
+    ; ModuleID = 'Record_boxed_ir'
     source_filename = "record_boxed_ir.ml"
 
     @camlRecord_boxed_ir__mlir_block = global [2 x i64] [i64 1792, i64 1]
     @camlRecord_boxed_ir__gc_roots = global [2 x ptr] [ptr @camlRecord_boxed_ir, ptr null]
-    @camlRecord_boxed_ir__test_9_closure_block = global { i64, ptr, i64 } { i64 3063, ptr @camlRecord_boxed_ir__test_9_abi, i64 108086391056891909 }
+    @camlRecord_boxed_ir__test_9_closure_block = global { i64, ptr, i64 } { i64 3063, ptr @camlRecord_boxed_ir__test_9, i64 108086391056891909 }
     @camlRecord_boxed_ir__data_begin = global i64 0
     @camlRecord_boxed_ir__data_end = global i64 0
     @camlRecord_boxed_ir__code_begin = global i64 0
@@ -63,41 +63,85 @@ let%expect_test "record_boxed_ir" =
     @camlRecord_boxed_ir = alias i64, getelementptr inbounds nuw (i8, ptr @camlRecord_boxed_ir__mlir_block, i64 8)
     @camlRecord_boxed_ir__test_9_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlRecord_boxed_ir__test_9_closure_block, i64 8)
 
-    define i64 @camlRecord_boxed_ir__entry() {
-      call void @caml_initialize(ptr @camlRecord_boxed_ir, i64 ptrtoint (ptr @camlRecord_boxed_ir__test_9_closure to i64))
-      ret i64 1
+    define ocamlcc { i64, i64, i64 } @camlRecord_boxed_ir__entry(i64 %0, i64 %1) gc "statepoint-example" {
+      %3 = alloca i64, i64 1, align 8
+      %4 = alloca i64, i64 1, align 8
+      store i64 %0, ptr %4, align 4
+      store i64 %1, ptr %3, align 4
+      %5 = load i64, ptr %3, align 4
+      %6 = load i64, ptr %4, align 4
+      %7 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %6, i64 %5, ptr @caml_initialize, i64 0, ptr addrspace(1) addrspacecast (ptr @camlRecord_boxed_ir to ptr addrspace(1)), ptr addrspace(1) addrspacecast (ptr @camlRecord_boxed_ir__test_9_closure to ptr addrspace(1)))
+      %8 = extractvalue { i64, i64, i64 } %7, 0
+      store i64 %8, ptr %4, align 4
+      %9 = extractvalue { i64, i64, i64 } %7, 1
+      store i64 %9, ptr %3, align 4
+      %10 = extractvalue { i64, i64, i64 } %7, 2
+      %11 = load i64, ptr %3, align 4
+      %12 = load i64, ptr %4, align 4
+      %13 = insertvalue { i64, i64, i64 } undef, i64 %12, 0
+      %14 = insertvalue { i64, i64, i64 } %13, i64 %11, 1
+      %15 = insertvalue { i64, i64, i64 } %14, i64 1, 2
+      ret { i64, i64, i64 } %15
     }
 
-    declare void @caml_initialize(ptr, i64)
+    declare void @caml_initialize()
 
-    define i64 @camlRecord_boxed_ir__test_9(i64 %0) {
-      %2 = call ptr @caml_alloc(i64 2, i32 0)
-      %3 = getelementptr i64, ptr %2, i32 0
-      store i64 21, ptr %3, align 4
-      %4 = getelementptr i64, ptr %2, i32 1
-      store i64 41, ptr %4, align 4
-      %5 = getelementptr i64, ptr %2, i32 0
-      %6 = load i64, ptr %5, align 4
-      %7 = getelementptr i64, ptr %2, i32 1
-      store i64 %6, ptr %7, align 4
-      %8 = getelementptr i64, ptr %2, i32 1
-      %9 = load i64, ptr %8, align 4
-      ret i64 %9
+    declare void @caml_c_call()
+
+    define ocamlcc { i64, i64, i64 } @camlRecord_boxed_ir__test_9(i64 %0, i64 %1, i64 %2) gc "statepoint-example" {
+      %4 = alloca i64, i64 1, align 8
+      %5 = alloca i64, i64 1, align 8
+      store i64 %0, ptr %5, align 4
+      store i64 %1, ptr %4, align 4
+      %6 = load i64, ptr %4, align 4
+      %7 = sub i64 %6, 24
+      %8 = load i64, ptr %5, align 4
+      %9 = inttoptr i64 %8 to ptr
+      %10 = getelementptr i8, ptr %9, i32 0
+      %11 = load i64, ptr %10, align 4
+      %12 = icmp uge i64 %7, %11
+      br i1 %12, label %13, label %17
+
+    13:                                               ; preds = %3
+      store i64 %7, ptr %4, align 4
+      %14 = inttoptr i64 %7 to ptr
+      store i64 2048, ptr %14, align 4
+      %15 = add i64 %7, 8
+      %16 = inttoptr i64 %15 to ptr addrspace(1)
+      br label %24
+
+    17:                                               ; preds = %3
+      %18 = load i64, ptr %4, align 4
+      %19 = load i64, ptr %5, align 4
+      %20 = call cc129 { i64, i64, ptr addrspace(1) } @caml_c_call(i64 %19, i64 %18, ptr @caml_alloc_small, i64 0, i64 2, i32 0)
+      %21 = extractvalue { i64, i64, ptr addrspace(1) } %20, 0
+      store i64 %21, ptr %5, align 4
+      %22 = extractvalue { i64, i64, ptr addrspace(1) } %20, 1
+      store i64 %22, ptr %4, align 4
+      %23 = extractvalue { i64, i64, ptr addrspace(1) } %20, 2
+      br label %24
+
+    24:                                               ; preds = %13, %17
+      %25 = phi ptr addrspace(1) [ %23, %17 ], [ %16, %13 ]
+      %26 = getelementptr i64, ptr addrspace(1) %25, i32 0
+      store i64 21, ptr addrspace(1) %26, align 4
+      %27 = getelementptr i64, ptr addrspace(1) %25, i32 1
+      store i64 41, ptr addrspace(1) %27, align 4
+      %28 = getelementptr i64, ptr addrspace(1) %25, i32 0
+      %29 = load i64, ptr addrspace(1) %28, align 4
+      %30 = getelementptr i64, ptr addrspace(1) %25, i32 1
+      store i64 %29, ptr addrspace(1) %30, align 4
+      %31 = getelementptr i64, ptr addrspace(1) %25, i32 1
+      %32 = load i64, ptr addrspace(1) %31, align 4
+      %33 = load i64, ptr %4, align 4
+      %34 = load i64, ptr %5, align 4
+      %35 = insertvalue { i64, i64, i64 } undef, i64 %34, 0
+      %36 = insertvalue { i64, i64, i64 } %35, i64 %33, 1
+      %37 = insertvalue { i64, i64, i64 } %36, i64 %32, 2
+      ret { i64, i64, i64 } %37
     }
 
-    declare ptr @caml_alloc(i64, i32)
-
-    define ocamlcc { i64, i64, i64 } @camlRecord_boxed_ir__test_9_abi(i64 %0, i64 %1, i64 %2, i64 %3) {
-      %5 = inttoptr i64 %0 to ptr
-      %6 = getelementptr i8, ptr %5, i32 8
-      store i64 %1, ptr %6, align 4
-      %7 = call i64 @camlRecord_boxed_ir__test_9(i64 %2)
-      %8 = load i64, ptr %6, align 4
-      %9 = insertvalue { i64, i64, i64 } undef, i64 %0, 0
-      %10 = insertvalue { i64, i64, i64 } %9, i64 %8, 1
-      %11 = insertvalue { i64, i64, i64 } %10, i64 %7, 2
-      ret { i64, i64, i64 } %11
-    }
+    declare void @caml_alloc_small()
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}

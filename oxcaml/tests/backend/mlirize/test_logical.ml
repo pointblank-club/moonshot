@@ -91,71 +91,86 @@ let%expect_test "logical operators" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func @camlLogical__entry() -> i64 {
-        %0 = llvm.mlir.constant(7 : i64) : i64
-        %1 = llvm.mlir.constant(11 : i64) : i64
-        %2 = llvm.icmp "slt" %0, %1 : i64
-        %3 = llvm.mlir.constant(3 : i64) : i64
-        %4 = llvm.mlir.constant(1 : i64) : i64
-        %5 = llvm.select %2, %3, %4 : i1, i64
-        %6 = llvm.mlir.constant(3 : i64) : i64
-        %7 = llvm.icmp "eq" %5, %6 : i64
-        llvm.cond_br %7, ^bb1, ^bb2
+      llvm.func cc_10 @camlLogical__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
+        %0 = llvm.mlir.constant(1 : i64) : i64
+        %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
+        %2 = llvm.mlir.constant(1 : i64) : i64
+        %3 = llvm.alloca %2 x i64 : (i64) -> !llvm.ptr
+        llvm.store %arg0, %3 : i64, !llvm.ptr
+        llvm.store %arg1, %1 : i64, !llvm.ptr
+        %4 = llvm.mlir.constant(7 : i64) : i64
+        %5 = llvm.mlir.constant(11 : i64) : i64
+        %6 = llvm.icmp "slt" %4, %5 : i64
+        %7 = llvm.mlir.constant(3 : i64) : i64
+        %8 = llvm.mlir.constant(1 : i64) : i64
+        %9 = llvm.select %6, %7, %8 : i1, i64
+        %10 = llvm.mlir.constant(3 : i64) : i64
+        %11 = llvm.icmp "eq" %9, %10 : i64
+        llvm.cond_br %11, ^bb1, ^bb2
       ^bb1:  // pred: ^bb0
-        %8 = llvm.mlir.constant(5 : i64) : i64
-        %9 = llvm.mlir.constant(3 : i64) : i64
-        %10 = llvm.icmp "slt" %8, %9 : i64
-        %11 = llvm.mlir.constant(3 : i64) : i64
-        %12 = llvm.mlir.constant(1 : i64) : i64
-        %13 = llvm.select %10, %11, %12 : i1, i64
-        llvm.br ^bb3(%13 : i64)
+        %12 = llvm.mlir.constant(5 : i64) : i64
+        %13 = llvm.mlir.constant(3 : i64) : i64
+        %14 = llvm.icmp "slt" %12, %13 : i64
+        %15 = llvm.mlir.constant(3 : i64) : i64
+        %16 = llvm.mlir.constant(1 : i64) : i64
+        %17 = llvm.select %14, %15, %16 : i1, i64
+        llvm.br ^bb3(%17 : i64)
       ^bb2:  // pred: ^bb0
-        %14 = llvm.mlir.constant(1 : i64) : i64
-        llvm.br ^bb3(%14 : i64)
-      ^bb3(%15: i64):  // 2 preds: ^bb1, ^bb2
-        %16 = llvm.mlir.addressof @camlLogical : !llvm.ptr
-        %17 = llvm.getelementptr %16[0] : (!llvm.ptr) -> !llvm.ptr, i64
-        llvm.store %15, %17 : i64, !llvm.ptr
         %18 = llvm.mlir.constant(1 : i64) : i64
-        %19 = llvm.mlir.constant(3 : i64) : i64
-        %20 = llvm.mlir.constant(5 : i64) : i64
-        %21 = llvm.icmp "slt" %19, %20 : i64
-        %22 = llvm.mlir.constant(3 : i64) : i64
+        llvm.br ^bb3(%18 : i64)
+      ^bb3(%19: i64):  // 2 preds: ^bb1, ^bb2
+        %20 = llvm.mlir.addressof @camlLogical : !llvm.ptr
+        %21 = llvm.addrspacecast %20 : !llvm.ptr to !llvm.ptr<1>
+        %22 = llvm.getelementptr %21[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %19, %22 : i64, !llvm.ptr<1>
         %23 = llvm.mlir.constant(1 : i64) : i64
-        %24 = llvm.select %21, %22, %23 : i1, i64
-        %25 = llvm.mlir.constant(3 : i64) : i64
-        %26 = llvm.icmp "eq" %24, %25 : i64
-        llvm.cond_br %26, ^bb4, ^bb5
-      ^bb4:  // pred: ^bb3
+        %24 = llvm.mlir.constant(3 : i64) : i64
+        %25 = llvm.mlir.constant(5 : i64) : i64
+        %26 = llvm.icmp "slt" %24, %25 : i64
         %27 = llvm.mlir.constant(3 : i64) : i64
-        llvm.br ^bb6(%27 : i64)
+        %28 = llvm.mlir.constant(1 : i64) : i64
+        %29 = llvm.select %26, %27, %28 : i1, i64
+        %30 = llvm.mlir.constant(3 : i64) : i64
+        %31 = llvm.icmp "eq" %29, %30 : i64
+        llvm.cond_br %31, ^bb4, ^bb5
+      ^bb4:  // pred: ^bb3
+        %32 = llvm.mlir.constant(3 : i64) : i64
+        llvm.br ^bb6(%32 : i64)
       ^bb5:  // pred: ^bb3
-        %28 = llvm.mlir.constant(11 : i64) : i64
-        %29 = llvm.mlir.constant(9 : i64) : i64
-        %30 = llvm.icmp "slt" %28, %29 : i64
-        %31 = llvm.mlir.constant(3 : i64) : i64
-        %32 = llvm.mlir.constant(1 : i64) : i64
-        %33 = llvm.select %30, %31, %32 : i1, i64
-        llvm.br ^bb6(%33 : i64)
-      ^bb6(%34: i64):  // 2 preds: ^bb4, ^bb5
-        %35 = llvm.mlir.addressof @camlLogical : !llvm.ptr
-        %36 = llvm.getelementptr %35[1] : (!llvm.ptr) -> !llvm.ptr, i64
-        llvm.store %34, %36 : i64, !llvm.ptr
+        %33 = llvm.mlir.constant(11 : i64) : i64
+        %34 = llvm.mlir.constant(9 : i64) : i64
+        %35 = llvm.icmp "slt" %33, %34 : i64
+        %36 = llvm.mlir.constant(3 : i64) : i64
         %37 = llvm.mlir.constant(1 : i64) : i64
-        %38 = llvm.mlir.constant(3 : i64) : i64
-        %39 = llvm.mlir.constant(5 : i64) : i64
-        %40 = llvm.icmp "slt" %38, %39 : i64
-        %41 = llvm.mlir.constant(3 : i64) : i64
-        %42 = llvm.mlir.constant(1 : i64) : i64
-        %43 = llvm.select %40, %41, %42 : i1, i64
-        %44 = llvm.mlir.constant(2 : i64) : i64
-        %45 = llvm.xor %43, %44 : i64
-        %46 = llvm.mlir.addressof @camlLogical : !llvm.ptr
-        %47 = llvm.getelementptr %46[2] : (!llvm.ptr) -> !llvm.ptr, i64
-        llvm.store %45, %47 : i64, !llvm.ptr
+        %38 = llvm.select %35, %36, %37 : i1, i64
+        llvm.br ^bb6(%38 : i64)
+      ^bb6(%39: i64):  // 2 preds: ^bb4, ^bb5
+        %40 = llvm.mlir.addressof @camlLogical : !llvm.ptr
+        %41 = llvm.addrspacecast %40 : !llvm.ptr to !llvm.ptr<1>
+        %42 = llvm.getelementptr %41[1] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %39, %42 : i64, !llvm.ptr<1>
+        %43 = llvm.mlir.constant(1 : i64) : i64
+        %44 = llvm.mlir.constant(3 : i64) : i64
+        %45 = llvm.mlir.constant(5 : i64) : i64
+        %46 = llvm.icmp "slt" %44, %45 : i64
+        %47 = llvm.mlir.constant(3 : i64) : i64
         %48 = llvm.mlir.constant(1 : i64) : i64
-        %49 = llvm.mlir.constant(1 : i64) : i64
-        llvm.return %49 : i64
+        %49 = llvm.select %46, %47, %48 : i1, i64
+        %50 = llvm.mlir.constant(2 : i64) : i64
+        %51 = llvm.xor %49, %50 : i64
+        %52 = llvm.mlir.addressof @camlLogical : !llvm.ptr
+        %53 = llvm.addrspacecast %52 : !llvm.ptr to !llvm.ptr<1>
+        %54 = llvm.getelementptr %53[2] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %51, %54 : i64, !llvm.ptr<1>
+        %55 = llvm.mlir.constant(1 : i64) : i64
+        %56 = llvm.mlir.constant(1 : i64) : i64
+        %57 = llvm.load %1 : !llvm.ptr -> i64
+        %58 = llvm.load %3 : !llvm.ptr -> i64
+        %59 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
+        %60 = llvm.insertvalue %58, %59[0] : !llvm.struct<(i64, i64, i64)>
+        %61 = llvm.insertvalue %57, %60[1] : !llvm.struct<(i64, i64, i64)>
+        %62 = llvm.insertvalue %56, %61[2] : !llvm.struct<(i64, i64, i64)>
+        llvm.return %62 : !llvm.struct<(i64, i64, i64)>
       }
       llvm.mlir.global external @camlLogical__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlLogical__data_end(0 : i64) {addr_space = 0 : i32} : i64
@@ -166,7 +181,7 @@ let%expect_test "logical operators" =
   verify_llvm t;
   [%expect
     {|
-    ; ModuleID = 'logical.ml'
+    ; ModuleID = 'Logical'
     source_filename = "logical.ml"
 
     @camlLogical__mlir_block = global [4 x i64] [i64 3840, i64 1, i64 1, i64 1]
@@ -178,31 +193,40 @@ let%expect_test "logical operators" =
 
     @camlLogical = alias i64, getelementptr inbounds nuw (i8, ptr @camlLogical__mlir_block, i64 8)
 
-    define i64 @camlLogical__entry() {
-      br i1 true, label %1, label %2
-
-    1:                                                ; preds = %0
-      br label %3
-
-    2:                                                ; preds = %0
-      br label %3
-
-    3:                                                ; preds = %1, %2
-      %4 = phi i64 [ 1, %2 ], [ 1, %1 ]
-      store i64 %4, ptr @camlLogical, align 4
+    define ocamlcc { i64, i64, i64 } @camlLogical__entry(i64 %0, i64 %1) gc "statepoint-example" {
+      %3 = alloca i64, i64 1, align 8
+      %4 = alloca i64, i64 1, align 8
+      store i64 %0, ptr %4, align 4
+      store i64 %1, ptr %3, align 4
       br i1 true, label %5, label %6
 
-    5:                                                ; preds = %3
+    5:                                                ; preds = %2
       br label %7
 
-    6:                                                ; preds = %3
+    6:                                                ; preds = %2
       br label %7
 
     7:                                                ; preds = %5, %6
-      %8 = phi i64 [ 1, %6 ], [ 3, %5 ]
-      store i64 %8, ptr getelementptr (i8, ptr @camlLogical, i64 8), align 4
-      store i64 1, ptr getelementptr (i8, ptr @camlLogical, i64 16), align 4
-      ret i64 1
+      %8 = phi i64 [ 1, %6 ], [ 1, %5 ]
+      store i64 %8, ptr addrspace(1) addrspacecast (ptr @camlLogical to ptr addrspace(1)), align 4
+      br i1 true, label %9, label %10
+
+    9:                                                ; preds = %7
+      br label %11
+
+    10:                                               ; preds = %7
+      br label %11
+
+    11:                                               ; preds = %9, %10
+      %12 = phi i64 [ 1, %10 ], [ 3, %9 ]
+      store i64 %12, ptr addrspace(1) getelementptr (i8, ptr addrspace(1) addrspacecast (ptr @camlLogical to ptr addrspace(1)), i64 8), align 4
+      store i64 1, ptr addrspace(1) getelementptr (i8, ptr addrspace(1) addrspacecast (ptr @camlLogical to ptr addrspace(1)), i64 16), align 4
+      %13 = load i64, ptr %3, align 4
+      %14 = load i64, ptr %4, align 4
+      %15 = insertvalue { i64, i64, i64 } undef, i64 %14, 0
+      %16 = insertvalue { i64, i64, i64 } %15, i64 %13, 1
+      %17 = insertvalue { i64, i64, i64 } %16, i64 1, 2
+      ret { i64, i64, i64 } %17
     }
 
     !llvm.module.flags = !{!0}

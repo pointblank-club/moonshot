@@ -53,44 +53,60 @@ let%expect_test "extern call assignment" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func @camlExtern_call_assign__entry() -> i64 {
-        %0 = llvm.mlir.addressof @camlExtern_call_assign.1 : !llvm.ptr
-        %1 = llvm.getelementptr %0[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %2 = llvm.mlir.addressof @caml_state : !llvm.ptr
-        %3 = llvm.load %2 : !llvm.ptr -> !llvm.ptr
-        %4 = llvm.ptrtoint %3 : !llvm.ptr to i64
-        %5 = llvm.getelementptr %3[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %6 = llvm.load %5 : !llvm.ptr -> !llvm.ptr
-        %7 = llvm.ptrtoint %6 : !llvm.ptr to i64
-        %8 = llvm.mlir.addressof @caml_puts : !llvm.ptr
-        %9 = llvm.mlir.constant(0 : i64) : i64
-        %10 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
-        %11 = llvm.call %10(%4, %7, %8, %9, %1) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, !llvm.ptr) -> i64
-        %12 = llvm.mlir.addressof @camlExtern_call_assign : !llvm.ptr
-        %13 = llvm.getelementptr %12[0] : (!llvm.ptr) -> !llvm.ptr, i64
-        llvm.store %11, %13 : i64, !llvm.ptr
-        %14 = llvm.mlir.constant(1 : i64) : i64
-        %15 = llvm.mlir.addressof @camlExtern_call_assign : !llvm.ptr
-        %16 = llvm.getelementptr %15[0] : (!llvm.ptr) -> !llvm.ptr, i64
-        %17 = llvm.load %16 : !llvm.ptr -> i64
-        %18 = llvm.mlir.addressof @caml_state : !llvm.ptr
-        %19 = llvm.load %18 : !llvm.ptr -> !llvm.ptr
-        %20 = llvm.ptrtoint %19 : !llvm.ptr to i64
-        %21 = llvm.getelementptr %19[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %22 = llvm.load %21 : !llvm.ptr -> !llvm.ptr
-        %23 = llvm.ptrtoint %22 : !llvm.ptr to i64
+      llvm.func cc_10 @camlExtern_call_assign__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
+        %0 = llvm.mlir.constant(1 : i64) : i64
+        %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
+        %2 = llvm.mlir.constant(1 : i64) : i64
+        %3 = llvm.alloca %2 x i64 : (i64) -> !llvm.ptr
+        llvm.store %arg0, %3 : i64, !llvm.ptr
+        llvm.store %arg1, %1 : i64, !llvm.ptr
+        %4 = llvm.mlir.addressof @camlExtern_call_assign.1 : !llvm.ptr
+        %5 = llvm.getelementptr %4[8] : (!llvm.ptr) -> !llvm.ptr, i8
+        %6 = llvm.addrspacecast %5 : !llvm.ptr to !llvm.ptr<1>
+        %7 = llvm.mlir.addressof @caml_puts : !llvm.ptr
+        %8 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
+        %9 = llvm.load %1 : !llvm.ptr -> i64
+        %10 = llvm.load %3 : !llvm.ptr -> i64
+        %11 = llvm.mlir.constant(0 : i64) : i64
+        %12 = llvm.call cc_11 %8(%10, %9, %7, %11, %6) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, !llvm.ptr<1>) -> !llvm.struct<(i64, i64, i64)>
+        %13 = llvm.extractvalue %12[0] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %13, %3 : i64, !llvm.ptr
+        %14 = llvm.extractvalue %12[1] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %14, %1 : i64, !llvm.ptr
+        %15 = llvm.extractvalue %12[2] : !llvm.struct<(i64, i64, i64)>
+        %16 = llvm.mlir.addressof @camlExtern_call_assign : !llvm.ptr
+        %17 = llvm.addrspacecast %16 : !llvm.ptr to !llvm.ptr<1>
+        %18 = llvm.getelementptr %17[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %15, %18 : i64, !llvm.ptr<1>
+        %19 = llvm.mlir.constant(1 : i64) : i64
+        %20 = llvm.mlir.addressof @camlExtern_call_assign : !llvm.ptr
+        %21 = llvm.addrspacecast %20 : !llvm.ptr to !llvm.ptr<1>
+        %22 = llvm.getelementptr %21[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        %23 = llvm.load %22 : !llvm.ptr<1> -> i64
         %24 = llvm.mlir.addressof @caml_puts_int : !llvm.ptr
-        %25 = llvm.mlir.constant(0 : i64) : i64
-        %26 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
-        %27 = llvm.call %26(%20, %23, %24, %25, %17) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, i64) -> i64
-        %28 = llvm.mlir.constant(1 : i64) : i64
-        llvm.return %28 : i64
+        %25 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
+        %26 = llvm.load %1 : !llvm.ptr -> i64
+        %27 = llvm.load %3 : !llvm.ptr -> i64
+        %28 = llvm.mlir.constant(0 : i64) : i64
+        %29 = llvm.call cc_11 %25(%27, %26, %24, %28, %23) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, i64) -> !llvm.struct<(i64, i64, i64)>
+        %30 = llvm.extractvalue %29[0] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %30, %3 : i64, !llvm.ptr
+        %31 = llvm.extractvalue %29[1] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %31, %1 : i64, !llvm.ptr
+        %32 = llvm.extractvalue %29[2] : !llvm.struct<(i64, i64, i64)>
+        %33 = llvm.mlir.constant(1 : i64) : i64
+        %34 = llvm.load %1 : !llvm.ptr -> i64
+        %35 = llvm.load %3 : !llvm.ptr -> i64
+        %36 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
+        %37 = llvm.insertvalue %35, %36[0] : !llvm.struct<(i64, i64, i64)>
+        %38 = llvm.insertvalue %34, %37[1] : !llvm.struct<(i64, i64, i64)>
+        %39 = llvm.insertvalue %33, %38[2] : !llvm.struct<(i64, i64, i64)>
+        llvm.return %39 : !llvm.struct<(i64, i64, i64)>
       }
       llvm.mlir.global external constant @camlExtern_call_assign.1("\FC\0F\00\00\00\00\00\00Hello from C puts!\00\00\00\00\00\05") {addr_space = 0 : i32}
-      llvm.func @caml_puts(!llvm.ptr) -> i64
-      llvm.mlir.global external thread_local @caml_state() {addr_space = 0 : i32} : !llvm.ptr
-      llvm.func @caml_c_call(i64, i64, !llvm.ptr, i64) -> i64
-      llvm.func @caml_puts_int(i64) -> i64
+      llvm.func @caml_puts()
+      llvm.func @caml_c_call()
+      llvm.func @caml_puts_int()
       llvm.mlir.global external @camlExtern_call_assign__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlExtern_call_assign__data_end(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlExtern_call_assign__code_begin(0 : i64) {addr_space = 0 : i32} : i64
@@ -100,13 +116,12 @@ let%expect_test "extern call assignment" =
   verify_llvm t;
   [%expect
     {|
-    ; ModuleID = 'extern_call_assign.ml'
+    ; ModuleID = 'Extern_call_assign'
     source_filename = "extern_call_assign.ml"
 
     @camlExtern_call_assign__mlir_block = global [2 x i64] [i64 1792, i64 1]
     @camlExtern_call_assign__gc_roots = global [2 x ptr] [ptr @camlExtern_call_assign, ptr null]
     @camlExtern_call_assign.1 = constant [32 x i8] c"\FC\0F\00\00\00\00\00\00Hello from C puts!\00\00\00\00\00\05"
-    @caml_state = external thread_local global ptr
     @camlExtern_call_assign__data_begin = global i64 0
     @camlExtern_call_assign__data_end = global i64 0
     @camlExtern_call_assign__code_begin = global i64 0
@@ -114,29 +129,42 @@ let%expect_test "extern call assignment" =
 
     @camlExtern_call_assign = alias i64, getelementptr inbounds nuw (i8, ptr @camlExtern_call_assign__mlir_block, i64 8)
 
-    define i64 @camlExtern_call_assign__entry() {
-      %1 = load ptr, ptr @caml_state, align 8
-      %2 = ptrtoint ptr %1 to i64
-      %3 = getelementptr i8, ptr %1, i32 8
-      %4 = load ptr, ptr %3, align 8
-      %5 = ptrtoint ptr %4 to i64
-      %6 = call cc129 i64 @caml_c_call(i64 %2, i64 %5, ptr @caml_puts, i64 0, ptr getelementptr inbounds nuw (i8, ptr @camlExtern_call_assign.1, i64 8))
-      store i64 %6, ptr @camlExtern_call_assign, align 4
-      %7 = load i64, ptr @camlExtern_call_assign, align 4
-      %8 = load ptr, ptr @caml_state, align 8
-      %9 = ptrtoint ptr %8 to i64
-      %10 = getelementptr i8, ptr %8, i32 8
-      %11 = load ptr, ptr %10, align 8
-      %12 = ptrtoint ptr %11 to i64
-      %13 = call cc129 i64 @caml_c_call(i64 %9, i64 %12, ptr @caml_puts_int, i64 0, i64 %7)
-      ret i64 1
+    define ocamlcc { i64, i64, i64 } @camlExtern_call_assign__entry(i64 %0, i64 %1) gc "statepoint-example" {
+      %3 = alloca i64, i64 1, align 8
+      %4 = alloca i64, i64 1, align 8
+      store i64 %0, ptr %4, align 4
+      store i64 %1, ptr %3, align 4
+      %5 = load i64, ptr %3, align 4
+      %6 = load i64, ptr %4, align 4
+      %7 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %6, i64 %5, ptr @caml_puts, i64 0, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlExtern_call_assign.1, i64 8) to ptr addrspace(1)))
+      %8 = extractvalue { i64, i64, i64 } %7, 0
+      store i64 %8, ptr %4, align 4
+      %9 = extractvalue { i64, i64, i64 } %7, 1
+      store i64 %9, ptr %3, align 4
+      %10 = extractvalue { i64, i64, i64 } %7, 2
+      store i64 %10, ptr addrspace(1) addrspacecast (ptr @camlExtern_call_assign to ptr addrspace(1)), align 4
+      %11 = load i64, ptr addrspace(1) addrspacecast (ptr @camlExtern_call_assign to ptr addrspace(1)), align 4
+      %12 = load i64, ptr %3, align 4
+      %13 = load i64, ptr %4, align 4
+      %14 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %13, i64 %12, ptr @caml_puts_int, i64 0, i64 %11)
+      %15 = extractvalue { i64, i64, i64 } %14, 0
+      store i64 %15, ptr %4, align 4
+      %16 = extractvalue { i64, i64, i64 } %14, 1
+      store i64 %16, ptr %3, align 4
+      %17 = extractvalue { i64, i64, i64 } %14, 2
+      %18 = load i64, ptr %3, align 4
+      %19 = load i64, ptr %4, align 4
+      %20 = insertvalue { i64, i64, i64 } undef, i64 %19, 0
+      %21 = insertvalue { i64, i64, i64 } %20, i64 %18, 1
+      %22 = insertvalue { i64, i64, i64 } %21, i64 1, 2
+      ret { i64, i64, i64 } %22
     }
 
-    declare i64 @caml_puts(ptr)
+    declare void @caml_puts()
 
-    declare cc129 i64 @caml_c_call(i64, i64, ptr, i64)
+    declare void @caml_c_call()
 
-    declare i64 @caml_puts_int(i64)
+    declare void @caml_puts_int()
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}
@@ -199,42 +227,56 @@ let%expect_test "extern call helpers" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func @camlExtern_call_helpers__entry() -> i64 {
-        %0 = llvm.mlir.addressof @camlExtern_call_helpers.1 : !llvm.ptr
-        %1 = llvm.getelementptr %0[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %2 = llvm.mlir.addressof @caml_state : !llvm.ptr
-        %3 = llvm.load %2 : !llvm.ptr -> !llvm.ptr
-        %4 = llvm.ptrtoint %3 : !llvm.ptr to i64
-        %5 = llvm.getelementptr %3[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %6 = llvm.load %5 : !llvm.ptr -> !llvm.ptr
-        %7 = llvm.ptrtoint %6 : !llvm.ptr to i64
-        %8 = llvm.mlir.addressof @print_str : !llvm.ptr
-        %9 = llvm.mlir.constant(0 : i64) : i64
-        %10 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
-        %11 = llvm.call %10(%4, %7, %8, %9, %1) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, !llvm.ptr) -> i64
-        %12 = llvm.mlir.constant(83 : i64) : i64
-        %13 = llvm.mlir.constant(3 : i64) : i64
-        %14 = llvm.add %12, %13 : i64
-        %15 = llvm.mlir.constant(1 : i64) : i64
-        %16 = llvm.sub %14, %15 : i64
-        %17 = llvm.mlir.addressof @caml_state : !llvm.ptr
-        %18 = llvm.load %17 : !llvm.ptr -> !llvm.ptr
-        %19 = llvm.ptrtoint %18 : !llvm.ptr to i64
-        %20 = llvm.getelementptr %18[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %21 = llvm.load %20 : !llvm.ptr -> !llvm.ptr
-        %22 = llvm.ptrtoint %21 : !llvm.ptr to i64
-        %23 = llvm.mlir.addressof @print_int : !llvm.ptr
-        %24 = llvm.mlir.constant(0 : i64) : i64
-        %25 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
-        %26 = llvm.call %25(%19, %22, %23, %24, %16) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, i64) -> i64
-        %27 = llvm.mlir.constant(1 : i64) : i64
-        llvm.return %27 : i64
+      llvm.func cc_10 @camlExtern_call_helpers__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
+        %0 = llvm.mlir.constant(1 : i64) : i64
+        %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
+        %2 = llvm.mlir.constant(1 : i64) : i64
+        %3 = llvm.alloca %2 x i64 : (i64) -> !llvm.ptr
+        llvm.store %arg0, %3 : i64, !llvm.ptr
+        llvm.store %arg1, %1 : i64, !llvm.ptr
+        %4 = llvm.mlir.addressof @camlExtern_call_helpers.1 : !llvm.ptr
+        %5 = llvm.getelementptr %4[8] : (!llvm.ptr) -> !llvm.ptr, i8
+        %6 = llvm.addrspacecast %5 : !llvm.ptr to !llvm.ptr<1>
+        %7 = llvm.mlir.addressof @print_str : !llvm.ptr
+        %8 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
+        %9 = llvm.load %1 : !llvm.ptr -> i64
+        %10 = llvm.load %3 : !llvm.ptr -> i64
+        %11 = llvm.mlir.constant(0 : i64) : i64
+        %12 = llvm.call cc_11 %8(%10, %9, %7, %11, %6) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, !llvm.ptr<1>) -> !llvm.struct<(i64, i64, i64)>
+        %13 = llvm.extractvalue %12[0] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %13, %3 : i64, !llvm.ptr
+        %14 = llvm.extractvalue %12[1] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %14, %1 : i64, !llvm.ptr
+        %15 = llvm.extractvalue %12[2] : !llvm.struct<(i64, i64, i64)>
+        %16 = llvm.mlir.constant(83 : i64) : i64
+        %17 = llvm.mlir.constant(3 : i64) : i64
+        %18 = llvm.add %16, %17 : i64
+        %19 = llvm.mlir.constant(1 : i64) : i64
+        %20 = llvm.sub %18, %19 : i64
+        %21 = llvm.mlir.addressof @print_int : !llvm.ptr
+        %22 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
+        %23 = llvm.load %1 : !llvm.ptr -> i64
+        %24 = llvm.load %3 : !llvm.ptr -> i64
+        %25 = llvm.mlir.constant(0 : i64) : i64
+        %26 = llvm.call cc_11 %22(%24, %23, %21, %25, %20) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, i64) -> !llvm.struct<(i64, i64, i64)>
+        %27 = llvm.extractvalue %26[0] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %27, %3 : i64, !llvm.ptr
+        %28 = llvm.extractvalue %26[1] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %28, %1 : i64, !llvm.ptr
+        %29 = llvm.extractvalue %26[2] : !llvm.struct<(i64, i64, i64)>
+        %30 = llvm.mlir.constant(1 : i64) : i64
+        %31 = llvm.load %1 : !llvm.ptr -> i64
+        %32 = llvm.load %3 : !llvm.ptr -> i64
+        %33 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
+        %34 = llvm.insertvalue %32, %33[0] : !llvm.struct<(i64, i64, i64)>
+        %35 = llvm.insertvalue %31, %34[1] : !llvm.struct<(i64, i64, i64)>
+        %36 = llvm.insertvalue %30, %35[2] : !llvm.struct<(i64, i64, i64)>
+        llvm.return %36 : !llvm.struct<(i64, i64, i64)>
       }
       llvm.mlir.global external constant @camlExtern_call_helpers.1("\FC\0B\00\00\00\00\00\00Hello, MLIR!\00\00\00\03") {addr_space = 0 : i32}
-      llvm.func @print_str(!llvm.ptr) -> i64
-      llvm.mlir.global external thread_local @caml_state() {addr_space = 0 : i32} : !llvm.ptr
-      llvm.func @caml_c_call(i64, i64, !llvm.ptr, i64) -> i64
-      llvm.func @print_int(i64) -> i64
+      llvm.func @print_str()
+      llvm.func @caml_c_call()
+      llvm.func @print_int()
       llvm.mlir.global external @camlExtern_call_helpers__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlExtern_call_helpers__data_end(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlExtern_call_helpers__code_begin(0 : i64) {addr_space = 0 : i32} : i64
@@ -244,13 +286,12 @@ let%expect_test "extern call helpers" =
   verify_llvm t;
   [%expect
     {|
-    ; ModuleID = 'extern_call_helpers.ml'
+    ; ModuleID = 'Extern_call_helpers'
     source_filename = "extern_call_helpers.ml"
 
     @camlExtern_call_helpers__mlir_block = global [1 x i64] [i64 768]
     @camlExtern_call_helpers__gc_roots = global [2 x ptr] [ptr @camlExtern_call_helpers, ptr null]
     @camlExtern_call_helpers.1 = constant [24 x i8] c"\FC\0B\00\00\00\00\00\00Hello, MLIR!\00\00\00\03"
-    @caml_state = external thread_local global ptr
     @camlExtern_call_helpers__data_begin = global i64 0
     @camlExtern_call_helpers__data_end = global i64 0
     @camlExtern_call_helpers__code_begin = global i64 0
@@ -258,27 +299,40 @@ let%expect_test "extern call helpers" =
 
     @camlExtern_call_helpers = alias i64, getelementptr inbounds nuw (i8, ptr @camlExtern_call_helpers__mlir_block, i64 8)
 
-    define i64 @camlExtern_call_helpers__entry() {
-      %1 = load ptr, ptr @caml_state, align 8
-      %2 = ptrtoint ptr %1 to i64
-      %3 = getelementptr i8, ptr %1, i32 8
-      %4 = load ptr, ptr %3, align 8
-      %5 = ptrtoint ptr %4 to i64
-      %6 = call cc129 i64 @caml_c_call(i64 %2, i64 %5, ptr @print_str, i64 0, ptr getelementptr inbounds nuw (i8, ptr @camlExtern_call_helpers.1, i64 8))
-      %7 = load ptr, ptr @caml_state, align 8
-      %8 = ptrtoint ptr %7 to i64
-      %9 = getelementptr i8, ptr %7, i32 8
-      %10 = load ptr, ptr %9, align 8
-      %11 = ptrtoint ptr %10 to i64
-      %12 = call cc129 i64 @caml_c_call(i64 %8, i64 %11, ptr @print_int, i64 0, i64 85)
-      ret i64 1
+    define ocamlcc { i64, i64, i64 } @camlExtern_call_helpers__entry(i64 %0, i64 %1) gc "statepoint-example" {
+      %3 = alloca i64, i64 1, align 8
+      %4 = alloca i64, i64 1, align 8
+      store i64 %0, ptr %4, align 4
+      store i64 %1, ptr %3, align 4
+      %5 = load i64, ptr %3, align 4
+      %6 = load i64, ptr %4, align 4
+      %7 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %6, i64 %5, ptr @print_str, i64 0, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlExtern_call_helpers.1, i64 8) to ptr addrspace(1)))
+      %8 = extractvalue { i64, i64, i64 } %7, 0
+      store i64 %8, ptr %4, align 4
+      %9 = extractvalue { i64, i64, i64 } %7, 1
+      store i64 %9, ptr %3, align 4
+      %10 = extractvalue { i64, i64, i64 } %7, 2
+      %11 = load i64, ptr %3, align 4
+      %12 = load i64, ptr %4, align 4
+      %13 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %12, i64 %11, ptr @print_int, i64 0, i64 85)
+      %14 = extractvalue { i64, i64, i64 } %13, 0
+      store i64 %14, ptr %4, align 4
+      %15 = extractvalue { i64, i64, i64 } %13, 1
+      store i64 %15, ptr %3, align 4
+      %16 = extractvalue { i64, i64, i64 } %13, 2
+      %17 = load i64, ptr %3, align 4
+      %18 = load i64, ptr %4, align 4
+      %19 = insertvalue { i64, i64, i64 } undef, i64 %18, 0
+      %20 = insertvalue { i64, i64, i64 } %19, i64 %17, 1
+      %21 = insertvalue { i64, i64, i64 } %20, i64 1, 2
+      ret { i64, i64, i64 } %21
     }
 
-    declare i64 @print_str(ptr)
+    declare void @print_str()
 
-    declare cc129 i64 @caml_c_call(i64, i64, ptr, i64)
+    declare void @caml_c_call()
 
-    declare i64 @print_int(i64)
+    declare void @print_int()
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}

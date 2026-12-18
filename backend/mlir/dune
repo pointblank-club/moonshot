@@ -10,6 +10,8 @@
  (libraries ocamlcommon ocamloptcomp ocamlbytecomp omlir)
  (foreign_stubs
   (language c)
+  (flags
+   (:standard -I%{env:LLVM_PREFIX=/usr}/include))
   (names caml_bindings_stubs))
  (foreign_archives MLIROCaml)
  (c_library_flags -Wl,-rpath,%{env:LLVM_PREFIX=/usr}/lib))
@@ -36,6 +38,7 @@
   lower_calls
   lower_closures
   lower_control_flow
+  lower_exceptions
   lower_to_llvm
   mlir)
  (libraries

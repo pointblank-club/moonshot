@@ -11,7 +11,8 @@ let%expect_test "match_ir" =
   |}
   in
   verify_mlir t;
-  [%expect {|
+  [%expect
+    {|
     #loc2 = loc("match_ir.ml":4:15)
     ocaml.module @Match_ir {
       ocaml.module_block "camlMatch_ir"(1), "camlMatch_ir__mlir_private"(0) loc(#loc)
@@ -135,7 +136,8 @@ let%expect_test "match_execution" =
   |}
   in
   verify_stdout t;
-  [%expect {|
+  [%expect
+    {|
     0
     16
     1009
@@ -159,14 +161,13 @@ let%expect_test "match_execution" =
 let%expect_test "partial_match_diagnostic" =
   let t =
     test_compile ~name:"partial_match"
-      ~code:
-        {|
+      ~code:{|
     let f x = match x with 0 -> 1 | 1 -> 2
   |}
   in
   verify_build_stdout t;
-  [%expect {|
-    Compiler exited with status 2
+  [%expect
+    {|
     File "partial_match.ml", line 2, characters 14-42:
     2 |     let f x = match x with 0 -> 1 | 1 -> 2
                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -174,9 +175,5 @@ let%expect_test "partial_match_diagnostic" =
     Here is an example of a case that is not matched:
     2
     Compiling module Partial_match to MLIR
-
-    File "partial_match.ml", line 2, characters 14-42:
-    2 |     let f x = match x with 0 -> 1 | 1 -> 2
-                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    Error: raising Match_failure is not supported yet
+    Generated object file: <path_to_object_file>
     |}]

@@ -1,38 +1,16 @@
 open Omlir
 open Helpers
 
-let lower_alloc_block state builder loc ~tag ~is_float_elems elems =
-  let ctx = OpBuilder.get_context builder in
-  let i64 = Type.i64 ctx in
-  let ptr = llvm_ptr_type ctx in
-  ensure_caml_alloc state builder loc;
-  let size_c = llvm_i64_const builder loc (Int64.of_int (List.length elems)) in
-  let tag_c = llvm_i32_const builder loc tag in
-  let block_ptr =
-    create_llvm_call builder loc ~callee:"caml_alloc" ~args:[size_c; tag_c]
-      ~result_type:ptr ()
-  in
-  let elem_type = if is_float_elems then Type.f64 ctx else i64 in
-  List.iteri
-    (fun i elem ->
-      let value =
-        if is_float_elems then unbox_if_ptr builder loc elem else elem
-      in
-      let gep =
-        llvm_gep_const builder loc ~elem_type ~base:block_ptr ~index:i
-      in
-      create_llvm_store builder loc ~value ~addr:gep)
-    elems;
-  block_ptr
-
 let lower_alloc_boxed ~tag ~is_float_elems ctx loc op env =
+  let builder = ctx.builder in
   let elems =
-    Operation.get_operands op |> List.map (fun v -> Value_map.find v env)
+    Operation.get_operands op
+    |> List.map (fun v ->
+        let elem = Value_map.find v env in
+        if is_float_elems then unbox_if_ptr builder loc elem else elem)
   in
-  let ptr =
-    lower_alloc_block ctx.state ctx.builder loc ~tag ~is_float_elems elems
-  in
-  Value_map.add (Operation.get_result op 0) ptr env
+  let block = alloc_block ctx.state builder loc ~tag elems in
+  Value_map.add (Operation.get_result op 0) block env
 
 let lower_block_length builder loc arr =
   let ctx = OpBuilder.get_context builder in
@@ -107,10 +85,10 @@ module Array_set_op : PATTERN = struct
       Llvm_ops.Lshr_op.create_value builder ~lhs:idx ~rhs:one ~result_type:i64
         loc
     in
-    let gep =
+    let addr =
       llvm_gep_dynamic builder loc ~elem_type:i64 ~base:arr ~index:untagged_idx
     in
-    create_llvm_store builder loc ~value ~addr:gep;
+    store_field ctx.state builder loc ~addr ~value;
     Value_map.add
       (Operation.get_result op 0)
       (llvm_i64_const builder loc 1L)
@@ -215,11 +193,11 @@ module Record_set_op : PATTERN = struct
       |> Attribute.get_int64_value |> Int64.to_int
     in
     let mlir_ctx = OpBuilder.get_context builder in
-    let gep =
+    let addr =
       llvm_gep_const builder loc ~elem_type:(Type.i64 mlir_ctx) ~base:rec_ptr
         ~index:idx
     in
-    create_llvm_store builder loc ~value ~addr:gep;
+    store_field ctx.state builder loc ~addr ~value;
     Value_map.add
       (Operation.get_result op 0)
       (llvm_i64_const builder loc 1L)

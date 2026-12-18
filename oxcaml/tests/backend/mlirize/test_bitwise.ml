@@ -95,67 +95,85 @@ let%expect_test "bitwise and shift" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func @camlBitwise__entry() -> i64 {
-        %0 = llvm.mlir.constant(25 : i64) : i64
-        %1 = llvm.mlir.constant(21 : i64) : i64
-        %2 = llvm.and %0, %1 : i64
-        %3 = llvm.mlir.addressof @camlBitwise : !llvm.ptr
-        %4 = llvm.getelementptr %3[0] : (!llvm.ptr) -> !llvm.ptr, i64
-        llvm.store %2, %4 : i64, !llvm.ptr
-        %5 = llvm.mlir.constant(1 : i64) : i64
-        %6 = llvm.mlir.constant(25 : i64) : i64
-        %7 = llvm.mlir.constant(21 : i64) : i64
-        %8 = llvm.or %6, %7 : i64
-        %9 = llvm.mlir.addressof @camlBitwise : !llvm.ptr
-        %10 = llvm.getelementptr %9[1] : (!llvm.ptr) -> !llvm.ptr, i64
-        llvm.store %8, %10 : i64, !llvm.ptr
-        %11 = llvm.mlir.constant(1 : i64) : i64
-        %12 = llvm.mlir.constant(25 : i64) : i64
-        %13 = llvm.mlir.constant(21 : i64) : i64
-        %14 = llvm.mlir.constant(1 : i64) : i64
-        %15 = llvm.xor %12, %13 : i64
-        %16 = llvm.or %15, %14 : i64
-        %17 = llvm.mlir.addressof @camlBitwise : !llvm.ptr
-        %18 = llvm.getelementptr %17[2] : (!llvm.ptr) -> !llvm.ptr, i64
-        llvm.store %16, %18 : i64, !llvm.ptr
-        %19 = llvm.mlir.constant(1 : i64) : i64
-        %20 = llvm.mlir.constant(3 : i64) : i64
-        %21 = llvm.mlir.constant(9 : i64) : i64
-        %22 = llvm.mlir.constant(1 : i64) : i64
-        %23 = llvm.ashr %21, %22 : i64
-        %24 = llvm.sub %20, %22 : i64
-        %25 = llvm.shl %24, %23 : i64
-        %26 = llvm.or %25, %22 : i64
-        %27 = llvm.mlir.addressof @camlBitwise : !llvm.ptr
-        %28 = llvm.getelementptr %27[3] : (!llvm.ptr) -> !llvm.ptr, i64
-        llvm.store %26, %28 : i64, !llvm.ptr
+      llvm.func cc_10 @camlBitwise__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
+        %0 = llvm.mlir.constant(1 : i64) : i64
+        %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
+        %2 = llvm.mlir.constant(1 : i64) : i64
+        %3 = llvm.alloca %2 x i64 : (i64) -> !llvm.ptr
+        llvm.store %arg0, %3 : i64, !llvm.ptr
+        llvm.store %arg1, %1 : i64, !llvm.ptr
+        %4 = llvm.mlir.constant(25 : i64) : i64
+        %5 = llvm.mlir.constant(21 : i64) : i64
+        %6 = llvm.and %4, %5 : i64
+        %7 = llvm.mlir.addressof @camlBitwise : !llvm.ptr
+        %8 = llvm.addrspacecast %7 : !llvm.ptr to !llvm.ptr<1>
+        %9 = llvm.getelementptr %8[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %6, %9 : i64, !llvm.ptr<1>
+        %10 = llvm.mlir.constant(1 : i64) : i64
+        %11 = llvm.mlir.constant(25 : i64) : i64
+        %12 = llvm.mlir.constant(21 : i64) : i64
+        %13 = llvm.or %11, %12 : i64
+        %14 = llvm.mlir.addressof @camlBitwise : !llvm.ptr
+        %15 = llvm.addrspacecast %14 : !llvm.ptr to !llvm.ptr<1>
+        %16 = llvm.getelementptr %15[1] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %13, %16 : i64, !llvm.ptr<1>
+        %17 = llvm.mlir.constant(1 : i64) : i64
+        %18 = llvm.mlir.constant(25 : i64) : i64
+        %19 = llvm.mlir.constant(21 : i64) : i64
+        %20 = llvm.mlir.constant(1 : i64) : i64
+        %21 = llvm.xor %18, %19 : i64
+        %22 = llvm.or %21, %20 : i64
+        %23 = llvm.mlir.addressof @camlBitwise : !llvm.ptr
+        %24 = llvm.addrspacecast %23 : !llvm.ptr to !llvm.ptr<1>
+        %25 = llvm.getelementptr %24[2] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %22, %25 : i64, !llvm.ptr<1>
+        %26 = llvm.mlir.constant(1 : i64) : i64
+        %27 = llvm.mlir.constant(3 : i64) : i64
+        %28 = llvm.mlir.constant(9 : i64) : i64
         %29 = llvm.mlir.constant(1 : i64) : i64
-        %30 = llvm.mlir.constant(129 : i64) : i64
-        %31 = llvm.mlir.constant(5 : i64) : i64
-        %32 = llvm.mlir.constant(1 : i64) : i64
-        %33 = llvm.ashr %31, %32 : i64
-        %34 = llvm.lshr %30, %32 : i64
-        %35 = llvm.lshr %34, %33 : i64
-        %36 = llvm.shl %35, %32 : i64
-        %37 = llvm.or %36, %32 : i64
-        %38 = llvm.mlir.addressof @camlBitwise : !llvm.ptr
-        %39 = llvm.getelementptr %38[4] : (!llvm.ptr) -> !llvm.ptr, i64
-        llvm.store %37, %39 : i64, !llvm.ptr
+        %30 = llvm.ashr %28, %29 : i64
+        %31 = llvm.sub %27, %29 : i64
+        %32 = llvm.shl %31, %30 : i64
+        %33 = llvm.or %32, %29 : i64
+        %34 = llvm.mlir.addressof @camlBitwise : !llvm.ptr
+        %35 = llvm.addrspacecast %34 : !llvm.ptr to !llvm.ptr<1>
+        %36 = llvm.getelementptr %35[3] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %33, %36 : i64, !llvm.ptr<1>
+        %37 = llvm.mlir.constant(1 : i64) : i64
+        %38 = llvm.mlir.constant(129 : i64) : i64
+        %39 = llvm.mlir.constant(5 : i64) : i64
         %40 = llvm.mlir.constant(1 : i64) : i64
-        %41 = llvm.mlir.constant(-127 : i64) : i64
-        %42 = llvm.mlir.constant(5 : i64) : i64
-        %43 = llvm.mlir.constant(1 : i64) : i64
-        %44 = llvm.ashr %42, %43 : i64
-        %45 = llvm.ashr %41, %43 : i64
-        %46 = llvm.ashr %45, %44 : i64
-        %47 = llvm.shl %46, %43 : i64
-        %48 = llvm.or %47, %43 : i64
-        %49 = llvm.mlir.addressof @camlBitwise : !llvm.ptr
-        %50 = llvm.getelementptr %49[5] : (!llvm.ptr) -> !llvm.ptr, i64
-        llvm.store %48, %50 : i64, !llvm.ptr
-        %51 = llvm.mlir.constant(1 : i64) : i64
+        %41 = llvm.ashr %39, %40 : i64
+        %42 = llvm.lshr %38, %40 : i64
+        %43 = llvm.lshr %42, %41 : i64
+        %44 = llvm.shl %43, %40 : i64
+        %45 = llvm.or %44, %40 : i64
+        %46 = llvm.mlir.addressof @camlBitwise : !llvm.ptr
+        %47 = llvm.addrspacecast %46 : !llvm.ptr to !llvm.ptr<1>
+        %48 = llvm.getelementptr %47[4] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %45, %48 : i64, !llvm.ptr<1>
+        %49 = llvm.mlir.constant(1 : i64) : i64
+        %50 = llvm.mlir.constant(-127 : i64) : i64
+        %51 = llvm.mlir.constant(5 : i64) : i64
         %52 = llvm.mlir.constant(1 : i64) : i64
-        llvm.return %52 : i64
+        %53 = llvm.ashr %51, %52 : i64
+        %54 = llvm.ashr %50, %52 : i64
+        %55 = llvm.ashr %54, %53 : i64
+        %56 = llvm.shl %55, %52 : i64
+        %57 = llvm.or %56, %52 : i64
+        %58 = llvm.mlir.addressof @camlBitwise : !llvm.ptr
+        %59 = llvm.addrspacecast %58 : !llvm.ptr to !llvm.ptr<1>
+        %60 = llvm.getelementptr %59[5] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %57, %60 : i64, !llvm.ptr<1>
+        %61 = llvm.mlir.constant(1 : i64) : i64
+        %62 = llvm.mlir.constant(1 : i64) : i64
+        %63 = llvm.load %1 : !llvm.ptr -> i64
+        %64 = llvm.load %3 : !llvm.ptr -> i64
+        %65 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
+        %66 = llvm.insertvalue %64, %65[0] : !llvm.struct<(i64, i64, i64)>
+        %67 = llvm.insertvalue %63, %66[1] : !llvm.struct<(i64, i64, i64)>
+        %68 = llvm.insertvalue %62, %67[2] : !llvm.struct<(i64, i64, i64)>
+        llvm.return %68 : !llvm.struct<(i64, i64, i64)>
       }
       llvm.mlir.global external @camlBitwise__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlBitwise__data_end(0 : i64) {addr_space = 0 : i32} : i64

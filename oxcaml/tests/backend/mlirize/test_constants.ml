@@ -46,24 +46,49 @@ let%expect_test "constants" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func @camlConstants__entry() -> i64 {
-        %0 = llvm.mlir.constant(85 : i64) : i64
-        %1 = llvm.mlir.addressof @camlConstants : !llvm.ptr
-        %2 = llvm.getelementptr %1[0] : (!llvm.ptr) -> !llvm.ptr, i64
-        llvm.store %0, %2 : i64, !llvm.ptr
-        %3 = llvm.mlir.constant(1 : i64) : i64
-        %4 = llvm.mlir.addressof @camlConstants.1 : !llvm.ptr
-        %5 = llvm.getelementptr %4[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %6 = llvm.mlir.addressof @camlConstants : !llvm.ptr
-        %7 = llvm.getelementptr %6[1] : (!llvm.ptr) -> !llvm.ptr, i64
-        %8 = llvm.ptrtoint %5 : !llvm.ptr to i64
-        llvm.call @caml_initialize(%7, %8) : (!llvm.ptr, i64) -> ()
-        %9 = llvm.mlir.constant(1 : i64) : i64
-        %10 = llvm.mlir.constant(1 : i64) : i64
-        llvm.return %10 : i64
+      llvm.func cc_10 @camlConstants__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
+        %0 = llvm.mlir.constant(1 : i64) : i64
+        %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
+        %2 = llvm.mlir.constant(1 : i64) : i64
+        %3 = llvm.alloca %2 x i64 : (i64) -> !llvm.ptr
+        llvm.store %arg0, %3 : i64, !llvm.ptr
+        llvm.store %arg1, %1 : i64, !llvm.ptr
+        %4 = llvm.mlir.constant(85 : i64) : i64
+        %5 = llvm.mlir.addressof @camlConstants : !llvm.ptr
+        %6 = llvm.addrspacecast %5 : !llvm.ptr to !llvm.ptr<1>
+        %7 = llvm.getelementptr %6[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %4, %7 : i64, !llvm.ptr<1>
+        %8 = llvm.mlir.constant(1 : i64) : i64
+        %9 = llvm.mlir.addressof @camlConstants.1 : !llvm.ptr
+        %10 = llvm.getelementptr %9[8] : (!llvm.ptr) -> !llvm.ptr, i8
+        %11 = llvm.addrspacecast %10 : !llvm.ptr to !llvm.ptr<1>
+        %12 = llvm.mlir.addressof @camlConstants : !llvm.ptr
+        %13 = llvm.addrspacecast %12 : !llvm.ptr to !llvm.ptr<1>
+        %14 = llvm.getelementptr %13[1] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        %15 = llvm.mlir.addressof @caml_initialize : !llvm.ptr
+        %16 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
+        %17 = llvm.load %1 : !llvm.ptr -> i64
+        %18 = llvm.load %3 : !llvm.ptr -> i64
+        %19 = llvm.mlir.constant(0 : i64) : i64
+        %20 = llvm.call cc_11 %16(%18, %17, %15, %19, %14, %11) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, !llvm.ptr<1>, !llvm.ptr<1>) -> !llvm.struct<(i64, i64, i64)>
+        %21 = llvm.extractvalue %20[0] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %21, %3 : i64, !llvm.ptr
+        %22 = llvm.extractvalue %20[1] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %22, %1 : i64, !llvm.ptr
+        %23 = llvm.extractvalue %20[2] : !llvm.struct<(i64, i64, i64)>
+        %24 = llvm.mlir.constant(1 : i64) : i64
+        %25 = llvm.mlir.constant(1 : i64) : i64
+        %26 = llvm.load %1 : !llvm.ptr -> i64
+        %27 = llvm.load %3 : !llvm.ptr -> i64
+        %28 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
+        %29 = llvm.insertvalue %27, %28[0] : !llvm.struct<(i64, i64, i64)>
+        %30 = llvm.insertvalue %26, %29[1] : !llvm.struct<(i64, i64, i64)>
+        %31 = llvm.insertvalue %25, %30[2] : !llvm.struct<(i64, i64, i64)>
+        llvm.return %31 : !llvm.struct<(i64, i64, i64)>
       }
       llvm.mlir.global external constant @camlConstants.1("\FC\07\00\00\00\00\00\00hello\00\00\02") {addr_space = 0 : i32}
-      llvm.func @caml_initialize(!llvm.ptr, i64)
+      llvm.func @caml_initialize()
+      llvm.func @caml_c_call()
       llvm.mlir.global external @camlConstants__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlConstants__data_end(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlConstants__code_begin(0 : i64) {addr_space = 0 : i32} : i64
@@ -73,7 +98,7 @@ let%expect_test "constants" =
   verify_llvm t;
   [%expect
     {|
-    ; ModuleID = 'constants.ml'
+    ; ModuleID = 'Constants'
     source_filename = "constants.ml"
 
     @camlConstants__mlir_block = global [3 x i64] [i64 2816, i64 1, i64 1]
@@ -86,13 +111,31 @@ let%expect_test "constants" =
 
     @camlConstants = alias i64, getelementptr inbounds nuw (i8, ptr @camlConstants__mlir_block, i64 8)
 
-    define i64 @camlConstants__entry() {
-      store i64 85, ptr @camlConstants, align 4
-      call void @caml_initialize(ptr getelementptr (i8, ptr @camlConstants, i64 8), i64 ptrtoint (ptr getelementptr inbounds nuw (i8, ptr @camlConstants.1, i64 8) to i64))
-      ret i64 1
+    define ocamlcc { i64, i64, i64 } @camlConstants__entry(i64 %0, i64 %1) gc "statepoint-example" {
+      %3 = alloca i64, i64 1, align 8
+      %4 = alloca i64, i64 1, align 8
+      store i64 %0, ptr %4, align 4
+      store i64 %1, ptr %3, align 4
+      store i64 85, ptr addrspace(1) addrspacecast (ptr @camlConstants to ptr addrspace(1)), align 4
+      %5 = load i64, ptr %3, align 4
+      %6 = load i64, ptr %4, align 4
+      %7 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %6, i64 %5, ptr @caml_initialize, i64 0, ptr addrspace(1) getelementptr (i8, ptr addrspace(1) addrspacecast (ptr @camlConstants to ptr addrspace(1)), i64 8), ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlConstants.1, i64 8) to ptr addrspace(1)))
+      %8 = extractvalue { i64, i64, i64 } %7, 0
+      store i64 %8, ptr %4, align 4
+      %9 = extractvalue { i64, i64, i64 } %7, 1
+      store i64 %9, ptr %3, align 4
+      %10 = extractvalue { i64, i64, i64 } %7, 2
+      %11 = load i64, ptr %3, align 4
+      %12 = load i64, ptr %4, align 4
+      %13 = insertvalue { i64, i64, i64 } undef, i64 %12, 0
+      %14 = insertvalue { i64, i64, i64 } %13, i64 %11, 1
+      %15 = insertvalue { i64, i64, i64 } %14, i64 1, 2
+      ret { i64, i64, i64 } %15
     }
 
-    declare void @caml_initialize(ptr, i64)
+    declare void @caml_initialize()
+
+    declare void @caml_c_call()
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}
@@ -138,14 +181,27 @@ let%expect_test "unit_constant" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func @camlUnit_constant__entry() -> i64 {
+      llvm.func cc_10 @camlUnit_constant__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
         %0 = llvm.mlir.constant(1 : i64) : i64
-        %1 = llvm.mlir.addressof @camlUnit_constant : !llvm.ptr
-        %2 = llvm.getelementptr %1[0] : (!llvm.ptr) -> !llvm.ptr, i64
-        llvm.store %0, %2 : i64, !llvm.ptr
-        %3 = llvm.mlir.constant(1 : i64) : i64
+        %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
+        %2 = llvm.mlir.constant(1 : i64) : i64
+        %3 = llvm.alloca %2 x i64 : (i64) -> !llvm.ptr
+        llvm.store %arg0, %3 : i64, !llvm.ptr
+        llvm.store %arg1, %1 : i64, !llvm.ptr
         %4 = llvm.mlir.constant(1 : i64) : i64
-        llvm.return %4 : i64
+        %5 = llvm.mlir.addressof @camlUnit_constant : !llvm.ptr
+        %6 = llvm.addrspacecast %5 : !llvm.ptr to !llvm.ptr<1>
+        %7 = llvm.getelementptr %6[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %4, %7 : i64, !llvm.ptr<1>
+        %8 = llvm.mlir.constant(1 : i64) : i64
+        %9 = llvm.mlir.constant(1 : i64) : i64
+        %10 = llvm.load %1 : !llvm.ptr -> i64
+        %11 = llvm.load %3 : !llvm.ptr -> i64
+        %12 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
+        %13 = llvm.insertvalue %11, %12[0] : !llvm.struct<(i64, i64, i64)>
+        %14 = llvm.insertvalue %10, %13[1] : !llvm.struct<(i64, i64, i64)>
+        %15 = llvm.insertvalue %9, %14[2] : !llvm.struct<(i64, i64, i64)>
+        llvm.return %15 : !llvm.struct<(i64, i64, i64)>
       }
       llvm.mlir.global external @camlUnit_constant__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlUnit_constant__data_end(0 : i64) {addr_space = 0 : i32} : i64
@@ -156,7 +212,7 @@ let%expect_test "unit_constant" =
   verify_llvm t;
   [%expect
     {|
-    ; ModuleID = 'unit_constant.ml'
+    ; ModuleID = 'Unit_constant'
     source_filename = "unit_constant.ml"
 
     @camlUnit_constant__mlir_block = global [2 x i64] [i64 1792, i64 1]
@@ -168,9 +224,18 @@ let%expect_test "unit_constant" =
 
     @camlUnit_constant = alias i64, getelementptr inbounds nuw (i8, ptr @camlUnit_constant__mlir_block, i64 8)
 
-    define i64 @camlUnit_constant__entry() {
-      store i64 1, ptr @camlUnit_constant, align 4
-      ret i64 1
+    define ocamlcc { i64, i64, i64 } @camlUnit_constant__entry(i64 %0, i64 %1) gc "statepoint-example" {
+      %3 = alloca i64, i64 1, align 8
+      %4 = alloca i64, i64 1, align 8
+      store i64 %0, ptr %4, align 4
+      store i64 %1, ptr %3, align 4
+      store i64 1, ptr addrspace(1) addrspacecast (ptr @camlUnit_constant to ptr addrspace(1)), align 4
+      %5 = load i64, ptr %3, align 4
+      %6 = load i64, ptr %4, align 4
+      %7 = insertvalue { i64, i64, i64 } undef, i64 %6, 0
+      %8 = insertvalue { i64, i64, i64 } %7, i64 %5, 1
+      %9 = insertvalue { i64, i64, i64 } %8, i64 1, 2
+      ret { i64, i64, i64 } %9
     }
 
     !llvm.module.flags = !{!0}

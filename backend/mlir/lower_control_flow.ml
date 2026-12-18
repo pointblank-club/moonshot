@@ -130,7 +130,7 @@ module Return_op : PATTERN = struct
 
   let lower ctx loc op env =
     let v = Value_map.find (Operation.get_operand op 0) env in
-    ignore (Llvm_ops.Return_op.create ctx.builder ~arg:v loc : Operation.t);
+    return_ocaml ctx.state ctx.builder loc v;
     env
 end
 

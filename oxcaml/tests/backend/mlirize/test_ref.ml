@@ -51,12 +51,12 @@ let%expect_test "ref_basic_ir" =
   verify_llvm t;
   [%expect
     {|
-    ; ModuleID = 'ref_basic_ir.ml'
+    ; ModuleID = 'Ref_basic_ir'
     source_filename = "ref_basic_ir.ml"
 
     @camlRef_basic_ir__mlir_block = global [2 x i64] [i64 1792, i64 1]
     @camlRef_basic_ir__gc_roots = global [2 x ptr] [ptr @camlRef_basic_ir, ptr null]
-    @camlRef_basic_ir__test_10_closure_block = global { i64, ptr, i64 } { i64 3063, ptr @camlRef_basic_ir__test_10_abi, i64 108086391056891909 }
+    @camlRef_basic_ir__test_10_closure_block = global { i64, ptr, i64 } { i64 3063, ptr @camlRef_basic_ir__test_10, i64 108086391056891909 }
     @camlRef_basic_ir__data_begin = global i64 0
     @camlRef_basic_ir__data_end = global i64 0
     @camlRef_basic_ir__code_begin = global i64 0
@@ -65,39 +65,83 @@ let%expect_test "ref_basic_ir" =
     @camlRef_basic_ir = alias i64, getelementptr inbounds nuw (i8, ptr @camlRef_basic_ir__mlir_block, i64 8)
     @camlRef_basic_ir__test_10_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlRef_basic_ir__test_10_closure_block, i64 8)
 
-    define i64 @camlRef_basic_ir__entry() {
-      call void @caml_initialize(ptr @camlRef_basic_ir, i64 ptrtoint (ptr @camlRef_basic_ir__test_10_closure to i64))
-      ret i64 1
+    define ocamlcc { i64, i64, i64 } @camlRef_basic_ir__entry(i64 %0, i64 %1) gc "statepoint-example" {
+      %3 = alloca i64, i64 1, align 8
+      %4 = alloca i64, i64 1, align 8
+      store i64 %0, ptr %4, align 4
+      store i64 %1, ptr %3, align 4
+      %5 = load i64, ptr %3, align 4
+      %6 = load i64, ptr %4, align 4
+      %7 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %6, i64 %5, ptr @caml_initialize, i64 0, ptr addrspace(1) addrspacecast (ptr @camlRef_basic_ir to ptr addrspace(1)), ptr addrspace(1) addrspacecast (ptr @camlRef_basic_ir__test_10_closure to ptr addrspace(1)))
+      %8 = extractvalue { i64, i64, i64 } %7, 0
+      store i64 %8, ptr %4, align 4
+      %9 = extractvalue { i64, i64, i64 } %7, 1
+      store i64 %9, ptr %3, align 4
+      %10 = extractvalue { i64, i64, i64 } %7, 2
+      %11 = load i64, ptr %3, align 4
+      %12 = load i64, ptr %4, align 4
+      %13 = insertvalue { i64, i64, i64 } undef, i64 %12, 0
+      %14 = insertvalue { i64, i64, i64 } %13, i64 %11, 1
+      %15 = insertvalue { i64, i64, i64 } %14, i64 1, 2
+      ret { i64, i64, i64 } %15
     }
 
-    declare void @caml_initialize(ptr, i64)
+    declare void @caml_initialize()
 
-    define i64 @camlRef_basic_ir__test_10(i64 %0) {
-      %2 = call ptr @caml_alloc(i64 1, i32 0)
-      %3 = getelementptr i64, ptr %2, i32 0
-      store i64 21, ptr %3, align 4
-      %4 = getelementptr i64, ptr %2, i32 0
-      %5 = load i64, ptr %4, align 4
-      %6 = getelementptr i64, ptr %2, i32 0
-      store i64 %5, ptr %6, align 4
-      %7 = getelementptr i64, ptr %2, i32 0
-      %8 = load i64, ptr %7, align 4
-      ret i64 %8
+    declare void @caml_c_call()
+
+    define ocamlcc { i64, i64, i64 } @camlRef_basic_ir__test_10(i64 %0, i64 %1, i64 %2) gc "statepoint-example" {
+      %4 = alloca i64, i64 1, align 8
+      %5 = alloca i64, i64 1, align 8
+      store i64 %0, ptr %5, align 4
+      store i64 %1, ptr %4, align 4
+      %6 = load i64, ptr %4, align 4
+      %7 = sub i64 %6, 16
+      %8 = load i64, ptr %5, align 4
+      %9 = inttoptr i64 %8 to ptr
+      %10 = getelementptr i8, ptr %9, i32 0
+      %11 = load i64, ptr %10, align 4
+      %12 = icmp uge i64 %7, %11
+      br i1 %12, label %13, label %17
+
+    13:                                               ; preds = %3
+      store i64 %7, ptr %4, align 4
+      %14 = inttoptr i64 %7 to ptr
+      store i64 1024, ptr %14, align 4
+      %15 = add i64 %7, 8
+      %16 = inttoptr i64 %15 to ptr addrspace(1)
+      br label %24
+
+    17:                                               ; preds = %3
+      %18 = load i64, ptr %4, align 4
+      %19 = load i64, ptr %5, align 4
+      %20 = call cc129 { i64, i64, ptr addrspace(1) } @caml_c_call(i64 %19, i64 %18, ptr @caml_alloc_small, i64 0, i64 1, i32 0)
+      %21 = extractvalue { i64, i64, ptr addrspace(1) } %20, 0
+      store i64 %21, ptr %5, align 4
+      %22 = extractvalue { i64, i64, ptr addrspace(1) } %20, 1
+      store i64 %22, ptr %4, align 4
+      %23 = extractvalue { i64, i64, ptr addrspace(1) } %20, 2
+      br label %24
+
+    24:                                               ; preds = %13, %17
+      %25 = phi ptr addrspace(1) [ %23, %17 ], [ %16, %13 ]
+      %26 = getelementptr i64, ptr addrspace(1) %25, i32 0
+      store i64 21, ptr addrspace(1) %26, align 4
+      %27 = getelementptr i64, ptr addrspace(1) %25, i32 0
+      %28 = load i64, ptr addrspace(1) %27, align 4
+      %29 = getelementptr i64, ptr addrspace(1) %25, i32 0
+      store i64 %28, ptr addrspace(1) %29, align 4
+      %30 = getelementptr i64, ptr addrspace(1) %25, i32 0
+      %31 = load i64, ptr addrspace(1) %30, align 4
+      %32 = load i64, ptr %4, align 4
+      %33 = load i64, ptr %5, align 4
+      %34 = insertvalue { i64, i64, i64 } undef, i64 %33, 0
+      %35 = insertvalue { i64, i64, i64 } %34, i64 %32, 1
+      %36 = insertvalue { i64, i64, i64 } %35, i64 %31, 2
+      ret { i64, i64, i64 } %36
     }
 
-    declare ptr @caml_alloc(i64, i32)
-
-    define ocamlcc { i64, i64, i64 } @camlRef_basic_ir__test_10_abi(i64 %0, i64 %1, i64 %2, i64 %3) {
-      %5 = inttoptr i64 %0 to ptr
-      %6 = getelementptr i8, ptr %5, i32 8
-      store i64 %1, ptr %6, align 4
-      %7 = call i64 @camlRef_basic_ir__test_10(i64 %2)
-      %8 = load i64, ptr %6, align 4
-      %9 = insertvalue { i64, i64, i64 } undef, i64 %0, 0
-      %10 = insertvalue { i64, i64, i64 } %9, i64 %8, 1
-      %11 = insertvalue { i64, i64, i64 } %10, i64 %7, 2
-      ret { i64, i64, i64 } %11
-    }
+    declare void @caml_alloc_small()
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}

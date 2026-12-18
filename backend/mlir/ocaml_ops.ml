@@ -680,6 +680,24 @@ module Or_op = struct
     Omlir.Operation.get_result (create builder ~lhs ~rhs loc) 0
 end
 
+module Raise_op = struct
+  let create builder ~kind ~exn ~result_type loc =
+    let attrs =
+      List.filter_map Fun.id
+        [ Some
+            (Omlir.Builders.OpBuilder.get_named_attr builder "kind"
+               (Omlir.Builders.OpBuilder.get_string_attr builder kind)) ]
+    in
+    let operands = List.concat [[exn]] in
+    let results = List.concat [[result_type]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.raise" loc
+
+  let create_value builder ~kind ~exn ~result_type loc =
+    Omlir.Operation.get_result (create builder ~kind ~exn ~result_type loc) 0
+end
+
 module Record_get_op = struct
   let create builder ~index ~record ~result_type loc =
     let attrs =
@@ -745,6 +763,21 @@ module Static_closure_op = struct
     let regions = [] in
     Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
       ~regions "ocaml.static_closure" loc
+end
+
+module Try_op = struct
+  let create builder ~result_type ~body_region ~handler_region loc =
+    let attrs = [] in
+    let operands = [] in
+    let results = List.concat [[result_type]] in
+    let regions = [body_region; handler_region] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.try" loc
+
+  let create_value builder ~result_type ~body_region ~handler_region loc =
+    Omlir.Operation.get_result
+      (create builder ~result_type ~body_region ~handler_region loc)
+      0
 end
 
 module While_op = struct
