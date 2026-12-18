@@ -40,7 +40,7 @@ let call_through_closure state builder loc ~closure_symbol ~args ~result_type =
            ~index:code_field)
       ~result_type:(llvm_ptr_type ctx)
   in
-  call_native_ocaml state builder loc (Pointer code) ~args:(args @ [closure])
+  call_ocaml state builder loc (Pointer code) ~args:(args @ [closure])
     ~result_type
 
 module Call_op : PATTERN = struct

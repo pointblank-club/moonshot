@@ -289,12 +289,20 @@ let create_llvm_func state builder loc ?(linkage = "external")
   let passthrough =
     if noinline then Some (Attribute.parse ctx "[\"noinline\"]") else None
   in
+  (* Natively compiled OCaml code uses RBP as a scratch register, while the
+     fork's OCaml calling convention treats it as callee-saved: no value may
+     live in it across a call into native code, so it is never allocated. *)
+  let frame_pointer =
+    if is_definition
+    then Some (Attribute.parse ctx "#llvm.framePointerKind<reserved>")
+    else None
+  in
   at_module_level state builder (fun () ->
       Llvm_ops.Llvmfunc_op.create builder ~sym_name ~function_type
         ~linkage:
           (Attribute.parse ctx (Printf.sprintf "#llvm.linkage<%s>" linkage))
         ~cconv:(Attribute.parse ctx cconv)
-        ?garbage_collector ?passthrough
+        ?garbage_collector ?passthrough ?frame_pointer
         ~visibility_:(Attribute.parse ctx "0 : i64")
         ~body loc)
 
@@ -414,16 +422,6 @@ let inline_asm builder loc ~asm ~constraints ~operands ~results =
   in
   OpBuilder.create_op builder ~attrs ~operands ~results "llvm.inline_asm" loc
 
-(* Natively compiled OCaml code may use RBP as a scratch register, while the
-   fork's OCaml calling convention treats it as callee-saved. Clobbering it
-   right after such a call keeps live values out of RBP and makes the enclosing
-   function save and restore it. *)
-let clobber_rbp builder loc =
-  ignore
-    (inline_asm builder loc ~asm:"" ~constraints:"~{rbp}" ~operands:[]
-       ~results:[]
-      : Operation.t)
-
 let current_frame state = Option.get state.frame
 
 let load_ds state builder loc =
@@ -504,13 +502,6 @@ let call_ocaml_multi state builder loc callee ~args ~result_types =
 let call_ocaml state builder loc callee ~args ~result_type =
   List.hd
     (call_ocaml_multi state builder loc callee ~args ~result_types:[result_type])
-
-(* Calls into natively compiled OCaml code, which uses RBP as a scratch
-   register: see [clobber_rbp]. *)
-let call_native_ocaml state builder loc callee ~args ~result_type =
-  let res = call_ocaml state builder loc callee ~args ~result_type in
-  clobber_rbp builder loc;
-  res
 
 (* Every C call goes through [caml_c_call], which switches to the C stack and
    publishes the young pointer, so the callee may allocate, raise or trigger a
@@ -596,8 +587,7 @@ let append_block builder ?(arg_types = []) loc =
 let continue_in_dead_block builder loc =
   OpBuilder.set_insertion_point_to_end builder (append_block builder loc)
 
-(* A call in tail position to code of this unit, which preserves RBP like every
-   OCaml-convention function compiled here, reuses the caller's frame as in
+(* A call in tail position to code of this unit reuses the caller's frame as in
    native code. Code after it is unreachable. The call is marked [tail] here and
    becomes [musttail] once it has the OCaml convention, under which prototypes
    may differ (see [Caml_bindings.remap_ocaml_calling_conventions]). *)

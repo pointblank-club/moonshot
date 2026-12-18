@@ -275,7 +275,7 @@ module Apply_op : PATTERN = struct
           (List.map (fun _ -> Cmm_helpers.Extended_machtype.typ_val) args)
           Cmm_helpers.Extended_machtype.typ_val Cmx_format.Alloc_heap
       in
-      call_native_ocaml state builder loc
+      call_ocaml state builder loc
         (Pointer (function_address state builder loc sym.sym_name))
         ~args:(args @ [closure]) ~result_type
     in

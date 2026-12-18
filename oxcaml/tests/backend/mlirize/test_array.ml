@@ -46,7 +46,7 @@ let%expect_test "int_array_constant" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func cc_10 @camlInt_array_constant__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
+      llvm.func cc_10 @camlInt_array_constant__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example"} {
         %0 = llvm.mlir.constant(1 : i64) : i64
         %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
         %2 = llvm.mlir.constant(1 : i64) : i64
@@ -144,7 +144,7 @@ let%expect_test "int_array_constant" =
 
     @camlInt_array_constant = alias i64, getelementptr inbounds nuw (i8, ptr @camlInt_array_constant__mlir_block, i64 8)
 
-    define ocamlcc { i64, i64, i64 } @camlInt_array_constant__entry(i64 %0, i64 %1) gc "statepoint-example" {
+    define ocamlcc { i64, i64, i64 } @camlInt_array_constant__entry(i64 %0, i64 %1) #0 gc "statepoint-example" {
       %3 = alloca i64, i64 1, align 8
       %4 = alloca i64, i64 1, align 8
       store i64 %0, ptr %4, align 4
@@ -207,6 +207,8 @@ let%expect_test "int_array_constant" =
 
     declare void @caml_initialize()
 
+    attributes #0 = { "frame-pointer"="reserved" }
+
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}
 
@@ -253,7 +255,7 @@ let%expect_test "empty_array_constant" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func cc_10 @camlEmpty_array_constant__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
+      llvm.func cc_10 @camlEmpty_array_constant__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example"} {
         %0 = llvm.mlir.constant(1 : i64) : i64
         %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
         %2 = llvm.mlir.constant(1 : i64) : i64
@@ -342,7 +344,7 @@ let%expect_test "empty_array_constant" =
 
     @camlEmpty_array_constant = alias i64, getelementptr inbounds nuw (i8, ptr @camlEmpty_array_constant__mlir_block, i64 8)
 
-    define ocamlcc { i64, i64, i64 } @camlEmpty_array_constant__entry(i64 %0, i64 %1) gc "statepoint-example" {
+    define ocamlcc { i64, i64, i64 } @camlEmpty_array_constant__entry(i64 %0, i64 %1) #0 gc "statepoint-example" {
       %3 = alloca i64, i64 1, align 8
       %4 = alloca i64, i64 1, align 8
       store i64 %0, ptr %4, align 4
@@ -398,6 +400,8 @@ let%expect_test "empty_array_constant" =
     declare void @caml_c_call()
 
     declare void @caml_initialize()
+
+    attributes #0 = { "frame-pointer"="reserved" }
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}
@@ -514,7 +518,7 @@ let%expect_test "array_get_set_length" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func cc_10 @camlArray_get_set_length__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
+      llvm.func cc_10 @camlArray_get_set_length__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example"} {
         %0 = llvm.mlir.constant(1 : i64) : i64
         %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
         %2 = llvm.mlir.constant(1 : i64) : i64
@@ -549,7 +553,7 @@ let%expect_test "array_get_set_length" =
       }
       llvm.func @caml_initialize()
       llvm.func @caml_c_call()
-      llvm.func cc_10 @camlArray_get_set_length__test_8(%arg0: i64, %arg1: i64, %arg2: i64) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
+      llvm.func cc_10 @camlArray_get_set_length__test_8(%arg0: i64, %arg1: i64, %arg2: i64) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example"} {
         %0 = llvm.mlir.constant(1 : i64) : i64
         %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
         %2 = llvm.mlir.constant(1 : i64) : i64
@@ -751,7 +755,7 @@ let%expect_test "array_get_set_length" =
     @camlArray_get_set_length = alias i64, getelementptr inbounds nuw (i8, ptr @camlArray_get_set_length__mlir_block, i64 8)
     @camlArray_get_set_length__test_8_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlArray_get_set_length__test_8_closure_block, i64 8)
 
-    define ocamlcc { i64, i64, i64 } @camlArray_get_set_length__entry(i64 %0, i64 %1) gc "statepoint-example" {
+    define ocamlcc { i64, i64, i64 } @camlArray_get_set_length__entry(i64 %0, i64 %1) #0 gc "statepoint-example" {
       %3 = alloca i64, i64 1, align 8
       %4 = alloca i64, i64 1, align 8
       store i64 %0, ptr %4, align 4
@@ -776,7 +780,7 @@ let%expect_test "array_get_set_length" =
 
     declare void @caml_c_call()
 
-    define ocamlcc { i64, i64, i64 } @camlArray_get_set_length__test_8(i64 %0, i64 %1, i64 %2) gc "statepoint-example" {
+    define ocamlcc { i64, i64, i64 } @camlArray_get_set_length__test_8(i64 %0, i64 %1, i64 %2) #0 gc "statepoint-example" {
       %4 = alloca i64, i64 1, align 8
       %5 = alloca i64, i64 1, align 8
       store i64 %0, ptr %5, align 4
@@ -909,6 +913,8 @@ let%expect_test "array_get_set_length" =
 
     declare void @caml_array_set()
 
+    attributes #0 = { "frame-pointer"="reserved" }
+
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}
 
@@ -991,7 +997,7 @@ let%expect_test "float_array_constant" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func cc_10 @camlFloat_array_constant__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
+      llvm.func cc_10 @camlFloat_array_constant__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example"} {
         %0 = llvm.mlir.constant(1 : i64) : i64
         %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
         %2 = llvm.mlir.constant(1 : i64) : i64
@@ -1104,7 +1110,7 @@ let%expect_test "float_array_constant" =
 
     @camlFloat_array_constant = alias i64, getelementptr inbounds nuw (i8, ptr @camlFloat_array_constant__mlir_block, i64 8)
 
-    define ocamlcc { i64, i64, i64 } @camlFloat_array_constant__entry(i64 %0, i64 %1) gc "statepoint-example" {
+    define ocamlcc { i64, i64, i64 } @camlFloat_array_constant__entry(i64 %0, i64 %1) #0 gc "statepoint-example" {
       %3 = alloca i64, i64 1, align 8
       %4 = alloca i64, i64 1, align 8
       store i64 %0, ptr %4, align 4
@@ -1169,6 +1175,8 @@ let%expect_test "float_array_constant" =
     declare void @caml_c_call()
 
     declare void @caml_initialize()
+
+    attributes #0 = { "frame-pointer"="reserved" }
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}
@@ -1308,7 +1316,7 @@ let%expect_test "float_array_get_set_length" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func cc_10 @camlFloat_array_get_set_length__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
+      llvm.func cc_10 @camlFloat_array_get_set_length__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example"} {
         %0 = llvm.mlir.constant(1 : i64) : i64
         %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
         %2 = llvm.mlir.constant(1 : i64) : i64
@@ -1343,7 +1351,7 @@ let%expect_test "float_array_get_set_length" =
       }
       llvm.func @caml_initialize()
       llvm.func @caml_c_call()
-      llvm.func cc_10 @camlFloat_array_get_set_length__test_9(%arg0: i64, %arg1: i64, %arg2: i64) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
+      llvm.func cc_10 @camlFloat_array_get_set_length__test_9(%arg0: i64, %arg1: i64, %arg2: i64) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example"} {
         %0 = llvm.mlir.constant(1 : i64) : i64
         %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
         %2 = llvm.mlir.constant(1 : i64) : i64
@@ -1712,7 +1720,7 @@ let%expect_test "float_array_get_set_length" =
     @camlFloat_array_get_set_length = alias i64, getelementptr inbounds nuw (i8, ptr @camlFloat_array_get_set_length__mlir_block, i64 8)
     @camlFloat_array_get_set_length__test_9_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlFloat_array_get_set_length__test_9_closure_block, i64 8)
 
-    define ocamlcc { i64, i64, i64 } @camlFloat_array_get_set_length__entry(i64 %0, i64 %1) gc "statepoint-example" {
+    define ocamlcc { i64, i64, i64 } @camlFloat_array_get_set_length__entry(i64 %0, i64 %1) #0 gc "statepoint-example" {
       %3 = alloca i64, i64 1, align 8
       %4 = alloca i64, i64 1, align 8
       store i64 %0, ptr %4, align 4
@@ -1737,7 +1745,7 @@ let%expect_test "float_array_get_set_length" =
 
     declare void @caml_c_call()
 
-    define ocamlcc { i64, i64, i64 } @camlFloat_array_get_set_length__test_9(i64 %0, i64 %1, i64 %2) gc "statepoint-example" {
+    define ocamlcc { i64, i64, i64 } @camlFloat_array_get_set_length__test_9(i64 %0, i64 %1, i64 %2) #0 gc "statepoint-example" {
       %4 = alloca i64, i64 1, align 8
       %5 = alloca i64, i64 1, align 8
       store i64 %0, ptr %5, align 4
@@ -2006,6 +2014,8 @@ let%expect_test "float_array_get_set_length" =
     declare void @caml_array_get()
 
     declare void @caml_array_set()
+
+    attributes #0 = { "frame-pointer"="reserved" }
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}

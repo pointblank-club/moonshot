@@ -91,7 +91,7 @@ let%expect_test "logical operators" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func cc_10 @camlLogical__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
+      llvm.func cc_10 @camlLogical__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example"} {
         %0 = llvm.mlir.constant(1 : i64) : i64
         %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
         %2 = llvm.mlir.constant(1 : i64) : i64
@@ -193,7 +193,7 @@ let%expect_test "logical operators" =
 
     @camlLogical = alias i64, getelementptr inbounds nuw (i8, ptr @camlLogical__mlir_block, i64 8)
 
-    define ocamlcc { i64, i64, i64 } @camlLogical__entry(i64 %0, i64 %1) gc "statepoint-example" {
+    define ocamlcc { i64, i64, i64 } @camlLogical__entry(i64 %0, i64 %1) #0 gc "statepoint-example" {
       %3 = alloca i64, i64 1, align 8
       %4 = alloca i64, i64 1, align 8
       store i64 %0, ptr %4, align 4
@@ -228,6 +228,8 @@ let%expect_test "logical operators" =
       %17 = insertvalue { i64, i64, i64 } %16, i64 1, 2
       ret { i64, i64, i64 } %17
     }
+
+    attributes #0 = { "frame-pointer"="reserved" }
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}

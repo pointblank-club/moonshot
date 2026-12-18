@@ -65,7 +65,7 @@ let%expect_test "ref_basic_ir" =
     @camlRef_basic_ir = alias i64, getelementptr inbounds nuw (i8, ptr @camlRef_basic_ir__mlir_block, i64 8)
     @camlRef_basic_ir__test_10_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlRef_basic_ir__test_10_closure_block, i64 8)
 
-    define ocamlcc { i64, i64, i64 } @camlRef_basic_ir__entry(i64 %0, i64 %1) gc "statepoint-example" {
+    define ocamlcc { i64, i64, i64 } @camlRef_basic_ir__entry(i64 %0, i64 %1) #0 gc "statepoint-example" {
       %3 = alloca i64, i64 1, align 8
       %4 = alloca i64, i64 1, align 8
       store i64 %0, ptr %4, align 4
@@ -90,7 +90,7 @@ let%expect_test "ref_basic_ir" =
 
     declare void @caml_c_call()
 
-    define ocamlcc { i64, i64, i64 } @camlRef_basic_ir__test_10(i64 %0, i64 %1, i64 %2) gc "statepoint-example" {
+    define ocamlcc { i64, i64, i64 } @camlRef_basic_ir__test_10(i64 %0, i64 %1, i64 %2) #0 gc "statepoint-example" {
       %4 = alloca i64, i64 1, align 8
       %5 = alloca i64, i64 1, align 8
       store i64 %0, ptr %5, align 4
@@ -142,6 +142,8 @@ let%expect_test "ref_basic_ir" =
     }
 
     declare void @caml_alloc_small()
+
+    attributes #0 = { "frame-pointer"="reserved" }
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}

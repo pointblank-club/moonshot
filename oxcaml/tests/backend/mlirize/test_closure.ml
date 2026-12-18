@@ -67,7 +67,7 @@ let%expect_test "closure capturing a variable" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func cc_10 @camlClosure_capture__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
+      llvm.func cc_10 @camlClosure_capture__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example"} {
         %0 = llvm.mlir.constant(1 : i64) : i64
         %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
         %2 = llvm.mlir.constant(1 : i64) : i64
@@ -110,7 +110,6 @@ let%expect_test "closure capturing a variable" =
         %32 = llvm.extractvalue %30[1] : !llvm.struct<(i64, i64, i64)>
         llvm.store %32, %1 : i64, !llvm.ptr
         %33 = llvm.extractvalue %30[2] : !llvm.struct<(i64, i64, i64)>
-        llvm.inline_asm has_side_effects "", "~{rbp}"  : () -> ()
         %34 = llvm.mlir.addressof @camlClosure_capture : !llvm.ptr
         %35 = llvm.addrspacecast %34 : !llvm.ptr to !llvm.ptr<1>
         %36 = llvm.getelementptr %35[1] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
@@ -128,7 +127,7 @@ let%expect_test "closure capturing a variable" =
       llvm.func @caml_initialize()
       llvm.func @caml_c_call()
       llvm.func @caml_apply1()
-      llvm.func cc_10 @camlClosure_capture__make_adder_5(%arg0: i64, %arg1: i64, %arg2: i64) -> !llvm.struct<(i64, i64, ptr<1>)> attributes {garbageCollector = "statepoint-example"} {
+      llvm.func cc_10 @camlClosure_capture__make_adder_5(%arg0: i64, %arg1: i64, %arg2: i64) -> !llvm.struct<(i64, i64, ptr<1>)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example"} {
         %0 = llvm.mlir.constant(1 : i64) : i64
         %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
         %2 = llvm.mlir.constant(1 : i64) : i64
@@ -186,7 +185,7 @@ let%expect_test "closure capturing a variable" =
         llvm.return %39 : !llvm.struct<(i64, i64, ptr<1>)>
       }
       llvm.func @caml_alloc_small()
-      llvm.func cc_10 @camlClosure_capture__fun_13(%arg0: i64, %arg1: i64, %arg2: i64, %arg3: !llvm.ptr<1>) -> !llvm.struct<(i64, i64, i64)> attributes {garbageCollector = "statepoint-example"} {
+      llvm.func cc_10 @camlClosure_capture__fun_13(%arg0: i64, %arg1: i64, %arg2: i64, %arg3: !llvm.ptr<1>) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example"} {
         %0 = llvm.mlir.constant(1 : i64) : i64
         %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
         %2 = llvm.mlir.constant(1 : i64) : i64
@@ -303,7 +302,7 @@ let%expect_test "top-level function used as a value" =
     @camlClosure_static__add_5_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlClosure_static__add_5_closure_block, i64 8)
     @camlClosure_static__apply_9_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlClosure_static__apply_9_closure_block, i64 8)
 
-    define ocamlcc { i64, i64, i64 } @camlClosure_static__entry(i64 %0, i64 %1) gc "statepoint-example" {
+    define ocamlcc { i64, i64, i64 } @camlClosure_static__entry(i64 %0, i64 %1) #0 gc "statepoint-example" {
       %3 = alloca i64, i64 1, align 8
       %4 = alloca i64, i64 1, align 8
       store i64 %0, ptr %4, align 4
@@ -345,7 +344,7 @@ let%expect_test "top-level function used as a value" =
 
     declare void @caml_c_call()
 
-    define ocamlcc { i64, i64, i64 } @camlClosure_static__add_5(i64 %0, i64 %1, i64 %2, i64 %3) gc "statepoint-example" {
+    define ocamlcc { i64, i64, i64 } @camlClosure_static__add_5(i64 %0, i64 %1, i64 %2, i64 %3) #0 gc "statepoint-example" {
       %5 = alloca i64, i64 1, align 8
       %6 = alloca i64, i64 1, align 8
       store i64 %0, ptr %6, align 4
@@ -362,7 +361,7 @@ let%expect_test "top-level function used as a value" =
 
     declare void @caml_curry2()
 
-    define ocamlcc { i64, i64, i64 } @camlClosure_static__apply_9(i64 %0, i64 %1, ptr addrspace(1) %2) gc "statepoint-example" {
+    define ocamlcc { i64, i64, i64 } @camlClosure_static__apply_9(i64 %0, i64 %1, ptr addrspace(1) %2) #0 gc "statepoint-example" {
       %4 = alloca i64, i64 1, align 8
       %5 = alloca i64, i64 1, align 8
       store i64 %0, ptr %5, align 4
@@ -375,7 +374,6 @@ let%expect_test "top-level function used as a value" =
       %10 = extractvalue { i64, i64, i64 } %8, 1
       store i64 %10, ptr %4, align 4
       %11 = extractvalue { i64, i64, i64 } %8, 2
-      call void asm sideeffect "", "~{rbp}"()
       %12 = load i64, ptr %4, align 4
       %13 = load i64, ptr %5, align 4
       %14 = insertvalue { i64, i64, i64 } undef, i64 %13, 0
@@ -385,6 +383,8 @@ let%expect_test "top-level function used as a value" =
     }
 
     declare void @caml_apply2()
+
+    attributes #0 = { "frame-pointer"="reserved" }
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}
@@ -693,3 +693,21 @@ let%expect_test "polymorphic functions and module block closures" =
     101
     7
     |}]
+
+let%expect_test "values live across calls into native code" =
+  let t =
+    test_compile_and_run_stdlib ~name:"closure_native_loop"
+      ~code:
+        {|
+    let concat_all n =
+      let words = List.map Bytes.of_string ["I"; "AM"; "A"; "FISH"] in
+      let sep = Bytes.of_string " " in
+      for _ = 1 to n do
+        ignore (Sys.opaque_identity (Bytes.concat sep words))
+      done;
+      print_endline (Bytes.to_string (Bytes.concat sep words))
+    let () = concat_all 3
+    |}
+  in
+  verify_stdout t;
+  [%expect {| I AM A FISH |}]

@@ -180,7 +180,6 @@ let define_trampoline state builder loc ~sym_name ~body_sym ~arg_types
       create_llvm_store builder loc
         ~value:(extract_value builder loc runtime 1 i64)
         ~addr:frame.young_slot;
-      clobber_rbp builder loc;
       return_ocaml_multi state builder loc
         (llvm_i64_const builder loc 1L
          :: List.map (zero_value builder loc) result_types
