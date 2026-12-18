@@ -64,6 +64,49 @@ let%expect_test "constants" =
     !1 = !{!"OCaml MLIR dialect unknown"}
     |}]
 
+let%expect_test "primitive constants" =
+  let t =
+    test_compile_and_run ~name:"primitive_constants"
+      ~code:
+        {|
+    external print_char : char -> unit = "print_char_code"
+    external print_int32 : int32 -> unit = "print_int32"
+    external print_int64 : int64 -> unit = "print_int64"
+    external print_nativeint : nativeint -> unit = "print_nativeint"
+    external ( < ) : char -> char -> bool = "%lessthan"
+    external print_bool : bool -> unit = "print_int"
+    let pass_char (x : char) = x
+    let pass_int32 (x : int32) = x
+    let pass_int64 (x : int64) = x
+    let pass_nativeint (x : nativeint) = x
+    let max_int64 (_x : int64) = 9223372036854775807L
+    let () = print_char (pass_char '\000')
+    let () = print_char 'A'
+    let () = print_char '\255'
+    let () = print_bool ('A' < '\255')
+    let () = print_int32 (pass_int32 (-2147483648l))
+    let () = print_int32 2147483647l
+    let () = print_int64 (pass_int64 (-9223372036854775808L))
+    let () = print_int64 (max_int64 0L)
+    let () = print_nativeint (pass_nativeint (-9223372036854775808n))
+    let () = print_nativeint 9223372036854775807n
+    |}
+  in
+  verify_stdout t;
+  [%expect
+    {|
+    0
+    65
+    255
+    1
+    -2147483648
+    2147483647
+    -9223372036854775808
+    9223372036854775807
+    -9223372036854775808
+    9223372036854775807
+    |}]
+
 let%expect_test "unit_constant" =
   let t = test_compile ~name:"unit_constant" ~code:{|
     let u = ()

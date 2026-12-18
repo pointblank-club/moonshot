@@ -16,12 +16,16 @@ let llvm_ptr_type ctx = Type.parse ctx "!llvm.ptr"
 let convert_type ctx ty =
   if
     Type.equal ty (Ocaml_ops.int_type ctx)
+    || Type.equal ty (Ocaml_ops.char_type ctx)
     || Type.equal ty (Ocaml_ops.bool_type ctx)
     || Type.equal ty (Ocaml_ops.unit_type ctx)
   then Type.i64 ctx
   else if
     Type.equal ty (Ocaml_ops.string_type ctx)
     || Type.equal ty (Ocaml_ops.float_type ctx)
+    || Type.equal ty (Ocaml_ops.int32_type ctx)
+    || Type.equal ty (Ocaml_ops.int64_type ctx)
+    || Type.equal ty (Ocaml_ops.nativeint_type ctx)
     || Type.equal ty (Ocaml_ops.array_type ctx)
     || Type.equal ty (Ocaml_ops.float_array_type ctx)
     || Type.equal ty (Ocaml_ops.record_type ctx)

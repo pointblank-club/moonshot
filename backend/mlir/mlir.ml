@@ -53,6 +53,38 @@ let create_int builder loc block value =
         ~value:(OpBuilder.get_i64_integer_attr builder (Int64.of_int value))
         ~result_type:(ocaml_int_type ctx) loc)
 
+let create_char builder loc block value =
+  let ctx = OpBuilder.get_context builder in
+  with_block builder block (fun () ->
+      Ocaml_ops.Constant_op.create_value builder
+        ~value:
+          (OpBuilder.get_i64_integer_attr builder
+             (Int64.of_int (Char.code value)))
+        ~result_type:(Ocaml_ops.char_type ctx) loc)
+
+let create_int32 builder loc block value =
+  let ctx = OpBuilder.get_context builder in
+  with_block builder block (fun () ->
+      Ocaml_ops.Constant_op.create_value builder
+        ~value:(OpBuilder.get_i64_integer_attr builder (Int64.of_int32 value))
+        ~result_type:(Ocaml_ops.int32_type ctx) loc)
+
+let create_int64 builder loc block value =
+  let ctx = OpBuilder.get_context builder in
+  with_block builder block (fun () ->
+      Ocaml_ops.Constant_op.create_value builder
+        ~value:(OpBuilder.get_i64_integer_attr builder value)
+        ~result_type:(Ocaml_ops.int64_type ctx) loc)
+
+let create_nativeint builder loc block value =
+  let ctx = OpBuilder.get_context builder in
+  with_block builder block (fun () ->
+      Ocaml_ops.Constant_op.create_value builder
+        ~value:
+          (OpBuilder.get_i64_integer_attr builder (Int64.of_nativeint value))
+        ~result_type:(Ocaml_ops.nativeint_type ctx)
+        loc)
+
 let create_float builder loc block value =
   let ctx = OpBuilder.get_context builder in
   with_block builder block (fun () ->
@@ -120,6 +152,14 @@ let map_ocaml_type_to_mlir ?(ocaml_env = Env.empty) ctx ty =
   match (Types.Transient_expr.repr ty).desc with
   | Types.Tconstr (path, _, _) when Path.same path Predef.path_int ->
     ocaml_int_type ctx
+  | Types.Tconstr (path, _, _) when Path.same path Predef.path_char ->
+    Ocaml_ops.char_type ctx
+  | Types.Tconstr (path, _, _) when Path.same path Predef.path_int32 ->
+    Ocaml_ops.int32_type ctx
+  | Types.Tconstr (path, _, _) when Path.same path Predef.path_int64 ->
+    Ocaml_ops.int64_type ctx
+  | Types.Tconstr (path, _, _) when Path.same path Predef.path_nativeint ->
+    Ocaml_ops.nativeint_type ctx
   | Types.Tconstr (path, _, _) when Path.same path Predef.path_string ->
     ocaml_string_type ctx
   | Types.Tconstr (path, _, _) when Path.same path Predef.path_float ->
@@ -239,6 +279,8 @@ let is_constr_type path ty =
 
 let is_int_type = is_constr_type Predef.path_int
 
+let is_char_type = is_constr_type Predef.path_char
+
 let is_float_type = is_constr_type Predef.path_float
 
 let find_linkage_name cu field_name =
@@ -316,6 +358,14 @@ let rec compile_expr env builder module_block block created_externs
     let name = Path.name path in
     try Some (List.assoc name env) with Not_found -> None)
   | Texp_constant (Const_int value) -> Some (create_int builder loc block value)
+  | Texp_constant (Const_char value) ->
+    Some (create_char builder loc block value)
+  | Texp_constant (Const_int32 value) ->
+    Some (create_int32 builder loc block value)
+  | Texp_constant (Const_int64 value) ->
+    Some (create_int64 builder loc block value)
+  | Texp_constant (Const_nativeint value) ->
+    Some (create_nativeint builder loc block value)
   | Texp_constant (Const_string (value, _, _)) ->
     Some (create_string builder loc block value)
   | Texp_constant (Const_float value) ->
@@ -388,11 +438,11 @@ let rec compile_expr env builder module_block block created_externs
       | [lhs; rhs] -> Some (create_binop builder loc block op_name lhs rhs)
       | _ -> fallback ()
     in
-    (* int and float compares lower natively; anything else (strings, ...) goes
-       through the runtime compare (caml_lessthan, ...). *)
+    (* int, char and float compares lower natively; other types go through the
+       runtime compare (caml_lessthan, ...). *)
     let cmp ?runtime_sym predicate =
       match args with
-      | [lhs; rhs] when all_operands is_int_type ->
+      | [lhs; rhs] when all_operands is_int_type || all_operands is_char_type ->
         Some (create_cmp builder loc block predicate lhs rhs)
       | [lhs; rhs] when all_operands is_float_type ->
         Some (create_float_cmp builder loc block predicate lhs rhs)
@@ -437,7 +487,7 @@ let rec compile_expr env builder module_block block created_externs
     | "%greaterequal" -> cmp ~runtime_sym:"caml_greaterequal" "ge"
     | "%equal" -> cmp ~runtime_sym:"caml_equal" "eq"
     | "%notequal" -> cmp ~runtime_sym:"caml_notequal" "ne"
-    (* physical ==, != : ints only *)
+    (* physical ==, != : tagged ints and chars only *)
     | "%eq" -> cmp "eq"
     | "%noteq" -> cmp "ne"
     | "%sequand" -> logical Ocaml_ops.And_op.create_value

@@ -48,11 +48,19 @@ let array_type ctx = Omlir.Type.parse ctx "!ocaml.array"
 
 let bool_type ctx = Omlir.Type.parse ctx "!ocaml.bool"
 
+let char_type ctx = Omlir.Type.parse ctx "!ocaml.char"
+
 let float_array_type ctx = Omlir.Type.parse ctx "!ocaml.float_array"
 
 let float_type ctx = Omlir.Type.parse ctx "!ocaml.float"
 
+let int32_type ctx = Omlir.Type.parse ctx "!ocaml.int32"
+
+let int64_type ctx = Omlir.Type.parse ctx "!ocaml.int64"
+
 let int_type ctx = Omlir.Type.parse ctx "!ocaml.int"
+
+let nativeint_type ctx = Omlir.Type.parse ctx "!ocaml.nativeint"
 
 let record_type ctx = Omlir.Type.parse ctx "!ocaml.record"
 

@@ -45,6 +45,18 @@ def FloatType : BoxedType<"Float", "float", 253> {
   let summary = "OCaml float type";
 }
 
+def Int32Type : BoxedType<"Int32", "int32", 255> {
+  let summary = "OCaml int32 type";
+}
+
+def Int64Type : BoxedType<"Int64", "int64", 255> {
+  let summary = "OCaml int64 type";
+}
+
+def NativeintType : BoxedType<"Nativeint", "nativeint", 255> {
+  let summary = "OCaml nativeint type";
+}
+
 def ArrayType : BoxedType<"Array", "array", 0> {
   let summary = "OCaml array type";
 }
@@ -59,6 +71,10 @@ def RecordType : BoxedType<"Record", "record", 0> {
 
 def IntType : UnboxedType<"Int", "int"> {
   let summary = "OCaml int type";
+}
+
+def CharType : UnboxedType<"Char", "char"> {
+  let summary = "OCaml char type";
 }
 
 def BoolType : UnboxedType<"Bool", "bool"> {

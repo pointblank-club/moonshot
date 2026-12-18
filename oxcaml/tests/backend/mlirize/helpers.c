@@ -1,4 +1,7 @@
+#include <assert.h>
+#include <caml/custom.h>
 #include <caml/mlvalues.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -14,6 +17,38 @@ CAMLprim value print_str(value s) {
 
 CAMLprim value print_float(value v) {
   printf("%g\n", Double_val(v));
+  return Val_unit;
+}
+
+/* The run harness links these stand-ins for the runtime's custom operations. */
+const struct custom_operations caml_int32_ops = {.identifier = "_i"};
+const struct custom_operations caml_int64_ops = {.identifier = "_j"};
+const struct custom_operations caml_nativeint_ops = {.identifier = "_n"};
+
+CAMLprim value print_char_code(value v) {
+  assert(Is_long(v));
+  printf("%ld\n", (long)Int_val(v));
+  return Val_unit;
+}
+
+CAMLprim value print_int32(value v) {
+  assert(Is_block(v) && Tag_val(v) == Custom_tag && Wosize_val(v) == 2);
+  assert(Custom_ops_val(v) == &caml_int32_ops);
+  printf("%" PRId32 "\n", Int32_val(v));
+  return Val_unit;
+}
+
+CAMLprim value print_int64(value v) {
+  assert(Is_block(v) && Tag_val(v) == Custom_tag && Wosize_val(v) == 2);
+  assert(Custom_ops_val(v) == &caml_int64_ops);
+  printf("%" PRId64 "\n", Int64_val(v));
+  return Val_unit;
+}
+
+CAMLprim value print_nativeint(value v) {
+  assert(Is_block(v) && Tag_val(v) == Custom_tag && Wosize_val(v) == 2);
+  assert(Custom_ops_val(v) == &caml_nativeint_ops);
+  printf("%" PRIdPTR "\n", (intptr_t)Nativeint_val(v));
   return Val_unit;
 }
 
