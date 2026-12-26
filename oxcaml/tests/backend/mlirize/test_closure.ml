@@ -67,7 +67,7 @@ let%expect_test "closure capturing a variable" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func cc_10 @camlClosure_capture__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example"} {
+      llvm.func cc_10 @camlClosure_capture__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example", passthrough = ["noimplicitfloat"]} {
         %0 = llvm.mlir.constant(1 : i64) : i64
         %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
         %2 = llvm.mlir.constant(1 : i64) : i64
@@ -127,7 +127,7 @@ let%expect_test "closure capturing a variable" =
       llvm.func @caml_initialize()
       llvm.func @caml_c_call()
       llvm.func @caml_apply1()
-      llvm.func cc_10 @camlClosure_capture__make_adder_5(%arg0: i64, %arg1: i64, %arg2: i64) -> !llvm.struct<(i64, i64, ptr<1>)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example"} {
+      llvm.func cc_10 @camlClosure_capture__make_adder_5(%arg0: i64, %arg1: i64, %arg2: i64) -> !llvm.struct<(i64, i64, ptr<1>)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example", passthrough = ["noimplicitfloat"]} {
         %0 = llvm.mlir.constant(1 : i64) : i64
         %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
         %2 = llvm.mlir.constant(1 : i64) : i64
@@ -136,56 +136,58 @@ let%expect_test "closure capturing a variable" =
         llvm.store %arg1, %1 : i64, !llvm.ptr
         %4 = llvm.mlir.addressof @camlClosure_capture__fun_13 : !llvm.ptr
         %5 = llvm.mlir.constant(108086391056891909 : i64) : i64
-        %6 = llvm.load %1 : !llvm.ptr -> i64
-        %7 = llvm.mlir.constant(32 : i64) : i64
-        %8 = llvm.sub %6, %7 : i64
+        %6 = llvm.mlir.constant(32 : i64) : i64
+        %7 = llvm.load %1 : !llvm.ptr -> i64
+        %8 = llvm.sub %7, %6 : i64
         %9 = llvm.load %3 : !llvm.ptr -> i64
         %10 = llvm.inttoptr %9 : i64 to !llvm.ptr
         %11 = llvm.getelementptr %10[0] : (!llvm.ptr) -> !llvm.ptr, i8
         %12 = llvm.load %11 : !llvm.ptr -> i64
         %13 = llvm.icmp "uge" %8, %12 : i64
-        llvm.cond_br %13, ^bb1, ^bb2
-      ^bb1:  // pred: ^bb0
         llvm.store %8, %1 : i64, !llvm.ptr
-        %14 = llvm.inttoptr %8 : i64 to !llvm.ptr
-        %15 = llvm.mlir.constant(3319 : i64) : i64
-        llvm.store %15, %14 : i64, !llvm.ptr
-        %16 = llvm.mlir.constant(8 : i64) : i64
-        %17 = llvm.add %8, %16 : i64
-        %18 = llvm.inttoptr %17 : i64 to !llvm.ptr<1>
-        llvm.br ^bb3(%18 : !llvm.ptr<1>)
-      ^bb2:  // pred: ^bb0
-        %19 = llvm.mlir.constant(247 : i32) : i32
-        %20 = llvm.mlir.constant(3 : i64) : i64
-        %21 = llvm.mlir.addressof @caml_alloc_small : !llvm.ptr
-        %22 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
-        %23 = llvm.load %1 : !llvm.ptr -> i64
-        %24 = llvm.load %3 : !llvm.ptr -> i64
-        %25 = llvm.mlir.constant(0 : i64) : i64
-        %26 = llvm.call cc_11 %22(%24, %23, %21, %25, %20, %19) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, i64, i32) -> !llvm.struct<(i64, i64, ptr<1>)>
-        %27 = llvm.extractvalue %26[0] : !llvm.struct<(i64, i64, ptr<1>)>
-        llvm.store %27, %3 : i64, !llvm.ptr
-        %28 = llvm.extractvalue %26[1] : !llvm.struct<(i64, i64, ptr<1>)>
-        llvm.store %28, %1 : i64, !llvm.ptr
-        %29 = llvm.extractvalue %26[2] : !llvm.struct<(i64, i64, ptr<1>)>
-        llvm.br ^bb3(%29 : !llvm.ptr<1>)
-      ^bb3(%30: !llvm.ptr<1>):  // 2 preds: ^bb1, ^bb2
-        %31 = llvm.getelementptr %30[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
-        llvm.store %4, %31 : !llvm.ptr, !llvm.ptr<1>
-        %32 = llvm.getelementptr %30[1] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
-        llvm.store %5, %32 : i64, !llvm.ptr<1>
-        %33 = llvm.getelementptr %30[2] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
-        llvm.store %arg2, %33 : i64, !llvm.ptr<1>
-        %34 = llvm.load %1 : !llvm.ptr -> i64
-        %35 = llvm.load %3 : !llvm.ptr -> i64
-        %36 = llvm.mlir.undef : !llvm.struct<(i64, i64, ptr<1>)>
-        %37 = llvm.insertvalue %35, %36[0] : !llvm.struct<(i64, i64, ptr<1>)>
-        %38 = llvm.insertvalue %34, %37[1] : !llvm.struct<(i64, i64, ptr<1>)>
-        %39 = llvm.insertvalue %30, %38[2] : !llvm.struct<(i64, i64, ptr<1>)>
-        llvm.return %39 : !llvm.struct<(i64, i64, ptr<1>)>
+        llvm.cond_br %13, ^bb2, ^bb1
+      ^bb1:  // pred: ^bb0
+        %14 = llvm.mlir.constant(0 : i64) : i64
+        %15 = llvm.mlir.constant(1 : i32) : i32
+        %16 = llvm.mlir.constant(3 : i32) : i32
+        %17 = llvm.mlir.constant(3 : i64) : i64
+        %18 = llvm.load %3 : !llvm.ptr -> i64
+        %19 = llvm.mlir.addressof @caml_alloc_small_dispatch : !llvm.ptr
+        %20 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
+        %21 = llvm.load %1 : !llvm.ptr -> i64
+        %22 = llvm.load %3 : !llvm.ptr -> i64
+        %23 = llvm.mlir.constant(0 : i64) : i64
+        %24 = llvm.call cc_11 %20(%22, %21, %19, %23, %18, %17, %16, %15, %14) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, i64, i64, i32, i32, i64) -> !llvm.struct<(i64, i64, i64)>
+        %25 = llvm.extractvalue %24[0] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %25, %3 : i64, !llvm.ptr
+        %26 = llvm.extractvalue %24[1] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %26, %1 : i64, !llvm.ptr
+        %27 = llvm.extractvalue %24[2] : !llvm.struct<(i64, i64, i64)>
+        llvm.br ^bb2
+      ^bb2:  // 2 preds: ^bb0, ^bb1
+        %28 = llvm.load %1 : !llvm.ptr -> i64
+        %29 = llvm.inttoptr %28 : i64 to !llvm.ptr
+        %30 = llvm.mlir.constant(3319 : i64) : i64
+        llvm.store %30, %29 : i64, !llvm.ptr
+        %31 = llvm.mlir.constant(8 : i64) : i64
+        %32 = llvm.add %28, %31 : i64
+        %33 = llvm.inline_asm "", "=r,0" %32 : (i64) -> !llvm.ptr<1>
+        %34 = llvm.getelementptr %33[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %4, %34 : !llvm.ptr, !llvm.ptr<1>
+        %35 = llvm.getelementptr %33[1] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %5, %35 : i64, !llvm.ptr<1>
+        %36 = llvm.getelementptr %33[2] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %arg2, %36 : i64, !llvm.ptr<1>
+        %37 = llvm.load %1 : !llvm.ptr -> i64
+        %38 = llvm.load %3 : !llvm.ptr -> i64
+        %39 = llvm.mlir.undef : !llvm.struct<(i64, i64, ptr<1>)>
+        %40 = llvm.insertvalue %38, %39[0] : !llvm.struct<(i64, i64, ptr<1>)>
+        %41 = llvm.insertvalue %37, %40[1] : !llvm.struct<(i64, i64, ptr<1>)>
+        %42 = llvm.insertvalue %33, %41[2] : !llvm.struct<(i64, i64, ptr<1>)>
+        llvm.return %42 : !llvm.struct<(i64, i64, ptr<1>)>
       }
-      llvm.func @caml_alloc_small()
-      llvm.func cc_10 @camlClosure_capture__fun_13(%arg0: i64, %arg1: i64, %arg2: i64, %arg3: !llvm.ptr<1>) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example"} {
+      llvm.func @caml_alloc_small_dispatch()
+      llvm.func cc_10 @camlClosure_capture__fun_13(%arg0: i64, %arg1: i64, %arg2: i64, %arg3: !llvm.ptr<1>) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example", passthrough = ["noimplicitfloat"]} {
         %0 = llvm.mlir.constant(1 : i64) : i64
         %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
         %2 = llvm.mlir.constant(1 : i64) : i64
@@ -302,6 +304,7 @@ let%expect_test "top-level function used as a value" =
     @camlClosure_static__add_5_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlClosure_static__add_5_closure_block, i64 8)
     @camlClosure_static__apply_9_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlClosure_static__apply_9_closure_block, i64 8)
 
+    ; Function Attrs: noimplicitfloat
     define ocamlcc { i64, i64, i64 } @camlClosure_static__entry(i64 %0, i64 %1) #0 gc "statepoint-example" {
       %3 = alloca i64, i64 1, align 8
       %4 = alloca i64, i64 1, align 8
@@ -344,6 +347,7 @@ let%expect_test "top-level function used as a value" =
 
     declare void @caml_c_call()
 
+    ; Function Attrs: noimplicitfloat
     define ocamlcc { i64, i64, i64 } @camlClosure_static__add_5(i64 %0, i64 %1, i64 %2, i64 %3) #0 gc "statepoint-example" {
       %5 = alloca i64, i64 1, align 8
       %6 = alloca i64, i64 1, align 8
@@ -361,6 +365,7 @@ let%expect_test "top-level function used as a value" =
 
     declare void @caml_curry2()
 
+    ; Function Attrs: noimplicitfloat
     define ocamlcc { i64, i64, i64 } @camlClosure_static__apply_9(i64 %0, i64 %1, ptr addrspace(1) %2) #0 gc "statepoint-example" {
       %4 = alloca i64, i64 1, align 8
       %5 = alloca i64, i64 1, align 8
@@ -384,7 +389,7 @@ let%expect_test "top-level function used as a value" =
 
     declare void @caml_apply2()
 
-    attributes #0 = { "frame-pointer"="reserved" }
+    attributes #0 = { noimplicitfloat "frame-pointer"="reserved" }
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}

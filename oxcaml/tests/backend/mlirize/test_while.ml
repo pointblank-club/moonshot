@@ -81,6 +81,7 @@ let%expect_test "while_ir" =
     @camlWhile_ir = alias i64, getelementptr inbounds nuw (i8, ptr @camlWhile_ir__mlir_block, i64 8)
     @camlWhile_ir__test_12_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlWhile_ir__test_12_closure_block, i64 8)
 
+    ; Function Attrs: noimplicitfloat
     define ocamlcc { i64, i64, i64 } @camlWhile_ir__entry(i64 %0, i64 %1) #0 gc "statepoint-example" {
       %3 = alloca i64, i64 1, align 8
       %4 = alloca i64, i64 1, align 8
@@ -106,6 +107,7 @@ let%expect_test "while_ir" =
 
     declare void @caml_c_call()
 
+    ; Function Attrs: noimplicitfloat
     define ocamlcc { i64, i64, i64 } @camlWhile_ir__test_12(i64 %0, i64 %1, i64 %2) #0 gc "statepoint-example" {
       %4 = alloca i64, i64 1, align 8
       %5 = alloca i64, i64 1, align 8
@@ -118,34 +120,32 @@ let%expect_test "while_ir" =
       %10 = getelementptr i8, ptr %9, i32 0
       %11 = load i64, ptr %10, align 4
       %12 = icmp uge i64 %7, %11
-      br i1 %12, label %13, label %17
+      store i64 %7, ptr %4, align 4
+      br i1 %12, label %21, label %13
 
     13:                                               ; preds = %3
-      store i64 %7, ptr %4, align 4
-      %14 = inttoptr i64 %7 to ptr
-      store i64 1024, ptr %14, align 4
-      %15 = add i64 %7, 8
-      %16 = inttoptr i64 %15 to ptr addrspace(1)
-      br label %24
+      %14 = load i64, ptr %5, align 4
+      %15 = load i64, ptr %4, align 4
+      %16 = load i64, ptr %5, align 4
+      %17 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %16, i64 %15, ptr @caml_alloc_small_dispatch, i64 0, i64 %14, i64 1, i32 3, i32 1, i64 0)
+      %18 = extractvalue { i64, i64, i64 } %17, 0
+      store i64 %18, ptr %5, align 4
+      %19 = extractvalue { i64, i64, i64 } %17, 1
+      store i64 %19, ptr %4, align 4
+      %20 = extractvalue { i64, i64, i64 } %17, 2
+      br label %21
 
-    17:                                               ; preds = %3
-      %18 = load i64, ptr %4, align 4
-      %19 = load i64, ptr %5, align 4
-      %20 = call cc129 { i64, i64, ptr addrspace(1) } @caml_c_call(i64 %19, i64 %18, ptr @caml_alloc_small, i64 0, i64 1, i32 0)
-      %21 = extractvalue { i64, i64, ptr addrspace(1) } %20, 0
-      store i64 %21, ptr %5, align 4
-      %22 = extractvalue { i64, i64, ptr addrspace(1) } %20, 1
-      store i64 %22, ptr %4, align 4
-      %23 = extractvalue { i64, i64, ptr addrspace(1) } %20, 2
-      br label %24
-
-    24:                                               ; preds = %13, %17
-      %25 = phi ptr addrspace(1) [ %23, %17 ], [ %16, %13 ]
+    21:                                               ; preds = %13, %3
+      %22 = load i64, ptr %4, align 4
+      %23 = inttoptr i64 %22 to ptr
+      store i64 1024, ptr %23, align 4
+      %24 = add i64 %22, 8
+      %25 = call ptr addrspace(1) asm "", "=r,0"(i64 %24)
       %26 = getelementptr i64, ptr addrspace(1) %25, i32 0
       store i64 1, ptr addrspace(1) %26, align 4
       br label %27
 
-    27:                                               ; preds = %33, %24
+    27:                                               ; preds = %33, %21
       %28 = getelementptr i64, ptr addrspace(1) %25, i32 0
       %29 = load i64, ptr addrspace(1) %28, align 4
       %30 = icmp slt i64 %29, 7
@@ -173,9 +173,9 @@ let%expect_test "while_ir" =
       ret { i64, i64, i64 } %46
     }
 
-    declare void @caml_alloc_small()
+    declare void @caml_alloc_small_dispatch()
 
-    attributes #0 = { "frame-pointer"="reserved" }
+    attributes #0 = { noimplicitfloat "frame-pointer"="reserved" }
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}

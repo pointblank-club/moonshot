@@ -95,7 +95,7 @@ let%expect_test "bitwise and shift" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func cc_10 @camlBitwise__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example"} {
+      llvm.func cc_10 @camlBitwise__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example", passthrough = ["noimplicitfloat"]} {
         %0 = llvm.mlir.constant(1 : i64) : i64
         %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
         %2 = llvm.mlir.constant(1 : i64) : i64

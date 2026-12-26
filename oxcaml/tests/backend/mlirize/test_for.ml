@@ -61,6 +61,7 @@ let%expect_test "for_upto_ir" =
     @camlFor_upto_ir = alias i64, getelementptr inbounds nuw (i8, ptr @camlFor_upto_ir__mlir_block, i64 8)
     @camlFor_upto_ir__test_5_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlFor_upto_ir__test_5_closure_block, i64 8)
 
+    ; Function Attrs: noimplicitfloat
     define ocamlcc { i64, i64, i64 } @camlFor_upto_ir__entry(i64 %0, i64 %1) #0 gc "statepoint-example" {
       %3 = alloca i64, i64 1, align 8
       %4 = alloca i64, i64 1, align 8
@@ -86,6 +87,7 @@ let%expect_test "for_upto_ir" =
 
     declare void @caml_c_call()
 
+    ; Function Attrs: noimplicitfloat
     define ocamlcc { i64, i64, i64 } @camlFor_upto_ir__test_5(i64 %0, i64 %1, i64 %2) #0 gc "statepoint-example" {
       %4 = alloca i64, i64 1, align 8
       %5 = alloca i64, i64 1, align 8
@@ -121,7 +123,7 @@ let%expect_test "for_upto_ir" =
 
     declare void @print_int()
 
-    attributes #0 = { "frame-pointer"="reserved" }
+    attributes #0 = { noimplicitfloat "frame-pointer"="reserved" }
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}

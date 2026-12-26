@@ -49,7 +49,7 @@ let%expect_test "arithmetic" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func cc_10 @camlArith__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example"} {
+      llvm.func cc_10 @camlArith__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example", passthrough = ["noimplicitfloat"]} {
         %0 = llvm.mlir.constant(1 : i64) : i64
         %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
         %2 = llvm.mlir.constant(1 : i64) : i64
@@ -102,6 +102,7 @@ let%expect_test "arithmetic" =
 
     @camlArith = alias i64, getelementptr inbounds nuw (i8, ptr @camlArith__mlir_block, i64 8)
 
+    ; Function Attrs: noimplicitfloat
     define ocamlcc { i64, i64, i64 } @camlArith__entry(i64 %0, i64 %1) #0 gc "statepoint-example" {
       %3 = alloca i64, i64 1, align 8
       %4 = alloca i64, i64 1, align 8
@@ -116,7 +117,7 @@ let%expect_test "arithmetic" =
       ret { i64, i64, i64 } %9
     }
 
-    attributes #0 = { "frame-pointer"="reserved" }
+    attributes #0 = { noimplicitfloat "frame-pointer"="reserved" }
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}

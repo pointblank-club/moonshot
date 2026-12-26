@@ -49,7 +49,7 @@ let%expect_test "function definition" =
         %4 = llvm.insertvalue %0, %3[1] : !llvm.array<2 x ptr>
         llvm.return %4 : !llvm.array<2 x ptr>
       }
-      llvm.func cc_10 @camlFunction_def__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example"} {
+      llvm.func cc_10 @camlFunction_def__entry(%arg0: i64, %arg1: i64) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example", passthrough = ["noimplicitfloat"]} {
         %0 = llvm.mlir.constant(1 : i64) : i64
         %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
         %2 = llvm.mlir.constant(1 : i64) : i64
@@ -84,7 +84,7 @@ let%expect_test "function definition" =
       }
       llvm.func @caml_initialize()
       llvm.func @caml_c_call()
-      llvm.func cc_10 @camlFunction_def__add_5(%arg0: i64, %arg1: i64, %arg2: i64, %arg3: i64) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example"} {
+      llvm.func cc_10 @camlFunction_def__add_5(%arg0: i64, %arg1: i64, %arg2: i64, %arg3: i64) -> !llvm.struct<(i64, i64, i64)> attributes {frame_pointer = #llvm.framePointerKind<reserved>, garbageCollector = "statepoint-example", passthrough = ["noimplicitfloat"]} {
         %0 = llvm.mlir.constant(1 : i64) : i64
         %1 = llvm.alloca %0 x i64 : (i64) -> !llvm.ptr
         %2 = llvm.mlir.constant(1 : i64) : i64
@@ -143,6 +143,7 @@ let%expect_test "function definition" =
     @camlFunction_def = alias i64, getelementptr inbounds nuw (i8, ptr @camlFunction_def__mlir_block, i64 8)
     @camlFunction_def__add_5_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlFunction_def__add_5_closure_block, i64 8)
 
+    ; Function Attrs: noimplicitfloat
     define ocamlcc { i64, i64, i64 } @camlFunction_def__entry(i64 %0, i64 %1) #0 gc "statepoint-example" {
       %3 = alloca i64, i64 1, align 8
       %4 = alloca i64, i64 1, align 8
@@ -168,6 +169,7 @@ let%expect_test "function definition" =
 
     declare void @caml_c_call()
 
+    ; Function Attrs: noimplicitfloat
     define ocamlcc { i64, i64, i64 } @camlFunction_def__add_5(i64 %0, i64 %1, i64 %2, i64 %3) #0 gc "statepoint-example" {
       %5 = alloca i64, i64 1, align 8
       %6 = alloca i64, i64 1, align 8
@@ -185,7 +187,7 @@ let%expect_test "function definition" =
 
     declare void @caml_curry2()
 
-    attributes #0 = { "frame-pointer"="reserved" }
+    attributes #0 = { noimplicitfloat "frame-pointer"="reserved" }
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}
@@ -252,6 +254,7 @@ let%expect_test "function call" =
     @camlFunction_call = alias i64, getelementptr inbounds nuw (i8, ptr @camlFunction_call__mlir_block, i64 8)
     @camlFunction_call__add_5_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlFunction_call__add_5_closure_block, i64 8)
 
+    ; Function Attrs: noimplicitfloat
     define ocamlcc { i64, i64, i64 } @camlFunction_call__entry(i64 %0, i64 %1) #0 gc "statepoint-example" {
       %3 = alloca i64, i64 1, align 8
       %4 = alloca i64, i64 1, align 8
@@ -286,6 +289,7 @@ let%expect_test "function call" =
 
     declare void @caml_c_call()
 
+    ; Function Attrs: noimplicitfloat
     define ocamlcc { i64, i64, i64 } @camlFunction_call__add_5(i64 %0, i64 %1, i64 %2, i64 %3) #0 gc "statepoint-example" {
       %5 = alloca i64, i64 1, align 8
       %6 = alloca i64, i64 1, align 8
@@ -303,7 +307,7 @@ let%expect_test "function call" =
 
     declare void @caml_curry2()
 
-    attributes #0 = { "frame-pointer"="reserved" }
+    attributes #0 = { noimplicitfloat "frame-pointer"="reserved" }
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}
@@ -408,6 +412,7 @@ let%expect_test "function single param" =
     @camlFunction_single = alias i64, getelementptr inbounds nuw (i8, ptr @camlFunction_single__mlir_block, i64 8)
     @camlFunction_single__is_neg_5_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlFunction_single__is_neg_5_closure_block, i64 8)
 
+    ; Function Attrs: noimplicitfloat
     define ocamlcc { i64, i64, i64 } @camlFunction_single__entry(i64 %0, i64 %1) #0 gc "statepoint-example" {
       %3 = alloca i64, i64 1, align 8
       %4 = alloca i64, i64 1, align 8
@@ -442,6 +447,7 @@ let%expect_test "function single param" =
 
     declare void @caml_c_call()
 
+    ; Function Attrs: noimplicitfloat
     define ocamlcc { i64, i64, i64 } @camlFunction_single__is_neg_5(i64 %0, i64 %1, i64 %2) #0 gc "statepoint-example" {
       %4 = alloca i64, i64 1, align 8
       %5 = alloca i64, i64 1, align 8
@@ -457,7 +463,7 @@ let%expect_test "function single param" =
       ret { i64, i64, i64 } %12
     }
 
-    attributes #0 = { "frame-pointer"="reserved" }
+    attributes #0 = { noimplicitfloat "frame-pointer"="reserved" }
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}

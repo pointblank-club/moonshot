@@ -91,3 +91,114 @@ let%expect_test "gc_deep_tail_recursion" =
   in
   verify_stdout t;
   [%expect {| 10000000 |}]
+
+let%expect_test "gc_rbp_across_native_calls" =
+  let t =
+    test_compile_and_run_stdlib ~name:"gc_rbp_across_native_calls"
+      ~code:
+        {|
+    let rec run n acc =
+      let a = Array.map (fun x -> x + n) [| 1; 2; 3 |] in
+      if n > 1 then run (n - 1) (acc + a.(0)) else acc + a.(2)
+
+    let () = print_int (run 100000 0); print_newline ()
+  |}
+  in
+  verify_stdout t;
+  [%expect {| 5000150002 |}]
+
+let%expect_test "gc_pointer_in_call_result_across_allocation" =
+  let t =
+    test_compile_and_run_stdlib ~name:"gc_pointer_in_call_result"
+      ~code:
+        {|
+    let () = Gc.set { (Gc.get ()) with minor_heap_size = 4096 }
+
+    type term = Var of int | Term of string * term list
+
+    let rec subst s = function
+      | Term (f, l) -> Term (f, List.map (subst s) l)
+      | Var n as t -> (try List.assoc n s with Not_found -> t)
+
+    let compose s1 s2 = List.map (fun (v, t) -> (v, subst s1 t)) s2 @ s1
+
+    let rec size = function
+      | Var _ -> 1
+      | Term (_, l) -> List.fold_left (fun a t -> a + size t) 1 l
+
+    let () =
+      let s = ref [] in
+      for i = 1 to 3000 do
+        s := compose [ (i, Term ("f", [ Var (i + 1); Term ("c", []) ])) ]
+               (List.filteri (fun k _ -> k < 20) !s)
+      done;
+      print_int (List.fold_left (fun a (v, t) -> a + v + size t) 0 !s);
+      print_newline ()
+  |}
+  in
+  verify_stdout t;
+  [%expect {| 122853 |}]
+
+let%expect_test "gc_adjacent_fields_across_allocation" =
+  let t =
+    test_compile_and_run_stdlib ~name:"gc_adjacent_fields"
+      ~code:
+        {|
+    let () = Gc.set { (Gc.get ()) with minor_heap_size = 4096 }
+
+    type r = { a : int list; b : int list; c : int }
+
+    let rebuild r = { a = r.a; b = r.b; c = r.c + 1 }
+    let rebuild = Sys.opaque_identity rebuild
+
+    let () =
+      let bad = ref 0 in
+      for i = 1 to 300000 do
+        let r = rebuild { a = [ i ]; b = [ -i ]; c = i } in
+        if List.hd r.a + List.hd r.b <> 0 || r.c <> i + 1 then incr bad
+      done;
+      print_int !bad; print_newline ()
+  |}
+  in
+  verify_stdout t;
+  [%expect {| 0 |}]
+
+let%expect_test "gc_finaliser_runs_at_allocation" =
+  let t =
+    test_compile_and_run_stdlib ~name:"gc_finaliser_at_allocation"
+      ~code:
+        {|
+    let pending = ref true
+    let z = ref (0, 0)
+
+    let () =
+      Gc.finalise (fun _ -> pending := false) (Sys.opaque_identity (ref 0));
+      let x = ref 0 in
+      while !pending && !x < 100_000_000 do
+        z := (!x, !x); incr x
+      done;
+      print_endline (if !pending then "never finalised" else "finalised")
+  |}
+  in
+  verify_stdout t;
+  [%expect {| finalised |}]
+
+let%expect_test "gc_empty_array_is_static" =
+  let t =
+    test_compile_and_run_stdlib ~name:"gc_empty_array_is_static"
+      ~code:
+        {|
+    let make n = if n = 0 then [||] else Array.make n n
+
+    let () =
+      let total = ref 0 in
+      for j = 1 to 1000 do
+        let l = List.init 50 (fun i -> make (i mod 3)) in
+        Gc.minor ();
+        total := List.fold_left (fun a r -> a + Array.length r) !total l
+      done;
+      print_int !total; print_newline ()
+  |}
+  in
+  verify_stdout t;
+  [%expect {| 49000 |}]
