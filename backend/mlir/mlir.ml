@@ -418,8 +418,9 @@ let callee_of_value value =
   | Some known -> Known (known, value)
   | None -> Unknown value
 
-(* Native code passes the closure and at most nine arguments in registers. *)
-let max_closure_arity = 9
+(* Native code passes ten arguments in registers and up to 64 others in the
+   domain state, the closure being the last one. *)
+let max_closure_arity = 73
 
 let check_closure_arity ~loc known =
   if arity known > max_closure_arity

@@ -4,6 +4,7 @@
 #include <caml/mlvalues.h>
 #include <llvm-c/Core.h>
 #include <llvm-c/Error.h>
+#include <llvm-c/Support.h>
 #include <llvm-c/TargetMachine.h>
 #include <llvm-c/Transforms/PassBuilder.h>
 
@@ -53,9 +54,22 @@ CAMLprim value caml_mlir_remap_ocaml_calling_conventions(value v_module) {
   CAMLreturn(Val_unit);
 }
 
+/* The runtime finds the frame of a caller from the frame size recorded at each
+   return address, so the stack pointer must not move around calls: arguments
+   passed on the stack are stored in the frame, never pushed. */
+static void reserve_call_frames(void) {
+  static int reserved = 0;
+  if (!reserved) {
+    const char *argv[] = {"ocamlopt", "-no-x86-call-frame-opt"};
+    LLVMParseCommandLineOptions(2, argv, NULL);
+    reserved = 1;
+  }
+}
+
 CAMLprim value caml_mlir_run_llvm_passes(value v_module, value v_machine,
                                          value v_passes) {
   CAMLparam3(v_module, v_machine, v_passes);
+  reserve_call_frames();
   LLVMPassBuilderOptionsRef options = LLVMCreatePassBuilderOptions();
   LLVMErrorRef err =
       LLVMRunPasses((LLVMModuleRef)Nativeint_val(v_module),

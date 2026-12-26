@@ -711,3 +711,31 @@ let%expect_test "values live across calls into native code" =
   in
   verify_stdout t;
   [%expect {| I AM A FISH |}]
+
+let%expect_test "closures of functions with more than nine parameters" =
+  let t =
+    test_compile_and_run_stdlib ~name:"closure_many_params"
+      ~code:
+        {|
+    let sum a b c d e f g h i j k l m n o p q =
+      a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + p + q
+    let scale k =
+      fun a b c d e f g h i j l -> k * (a + b + c + d + e + f + g + h + i + j + l)
+    let mix a b c d e f g h i j (k : float) l = float_of_int (a + l) +. k
+    let apply11 f = f 1 2 3 4 5 6 7 8 9 10 11
+    let () =
+      let partial = (Sys.opaque_identity sum) 1 2 3 in
+      print_int (partial 4 5 6 7 8 9 10 11 12 13 14 15 16 17);
+      print_newline ();
+      print_int (apply11 (Sys.opaque_identity (scale 2)));
+      print_newline ();
+      print_float ((Sys.opaque_identity mix) 1 2 3 4 5 6 7 8 9 10 0.5 20);
+      print_newline ()
+    |}
+  in
+  verify_stdout t;
+  [%expect {|
+    153
+    132
+    21.5
+    |}]

@@ -67,14 +67,61 @@ let curry_function arity =
   in
   sym.sym_name
 
+(* The arguments of the code of a closure: its parameters, then the closure. *)
+let closure_code_args ctx code ~takes_env =
+  if takes_env then code.inputs else code.inputs @ [llvm_value_type ctx]
+
+let closure_entry_symbol ctx code ~takes_env =
+  if
+    List.compare_length_with
+      (closure_code_args ctx code ~takes_env)
+      Lower_calls.max_register_args
+    <= 0
+  then code.mangled_name
+  else code.mangled_name ^ "_closure_entry"
+
+(* Code taking more arguments than fit in registers is called from native code
+   through an entry point that reads the others from the domain state. *)
+let define_closure_entry state builder loc code ~takes_env =
+  let ctx = OpBuilder.get_context builder in
+  let sym_name = closure_entry_symbol ctx code ~takes_env in
+  if
+    (not (String.equal sym_name code.mangled_name))
+    && not (List.mem sym_name state.declared_externs)
+  then (
+    state.declared_externs <- sym_name :: state.declared_externs;
+    let in_registers, in_domain_state =
+      split_at Lower_calls.max_register_args
+        (closure_code_args ctx code ~takes_env)
+    in
+    define_ocaml_function state builder loc ~sym_name ~arg_types:in_registers
+      ~result_types:[code.result] (fun params ->
+        let extra =
+          List.mapi
+            (fun index result_type ->
+              create_llvm_load builder loc
+                ~addr:(Lower_calls.extra_param_addr state builder loc index)
+                ~result_type)
+            in_domain_state
+        in
+        let args =
+          List.filteri (fun i _ -> i < List.length code.inputs) (params @ extra)
+        in
+        return_ocaml state builder loc
+          (call_ocaml state builder loc (Symbol code.mangled_name) ~args
+             ~result_type:code.result)))
+
 (* The code pointer and closure information words of a function slot. The
-   compiled function itself is the code pointer: it follows the native calling
-   convention, with the closure as an extra last argument that functions without
-   an environment ignore. *)
+   compiled function itself is the code pointer when its arguments fit in
+   registers: it follows the native calling convention, with the closure as an
+   extra last argument that functions without an environment ignore. *)
 let slot_fields state builder loc ~takes_env ~startenv ~is_last code =
   let i64_const v = llvm_i64_const builder loc (Int64.of_nativeint v) in
   let arity = arity code ~takes_env in
-  let entry = address_of builder loc code.mangled_name in
+  let entry =
+    address_of builder loc
+      (closure_entry_symbol (OpBuilder.get_context builder) code ~takes_env)
+  in
   let info =
     i64_const (Cmm_helpers.pack_closure_info ~arity ~startenv ~is_last)
   in
@@ -93,6 +140,7 @@ module Closures_op : PATTERN = struct
       string_array_attr op "functions"
       |> List.map (function_code state mlir_ctx)
     in
+    List.iter (define_closure_entry state builder loc ~takes_env:true) codes;
     let offsets, env_start =
       closure_layout (List.map (arity ~takes_env:true) codes)
     in
@@ -144,6 +192,7 @@ module Static_closure_op : PATTERN = struct
     let symbol = string_attr op "symbol" in
     let block_symbol = symbol ^ "_block" in
     let code = function_code state mlir_ctx (string_attr op "function") in
+    define_closure_entry state builder loc code ~takes_env:false;
     let linkage = Attribute.parse mlir_ctx "#llvm.linkage<external>" in
     let visibility_ = Attribute.parse mlir_ctx "0 : i64" in
     let with_initializer f =

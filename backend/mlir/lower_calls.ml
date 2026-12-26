@@ -26,6 +26,16 @@ module Extern_call_op : PATTERN = struct
     Value_map.add res llvm_val env
 end
 
+(* Native code passes the first ten arguments of a call in registers and the
+   others in the [extra_params] area of the domain state. *)
+let max_register_args = 10
+
+let extra_param_addr state builder loc index =
+  llvm_gep_const builder loc
+    ~elem_type:(Type.i64 (OpBuilder.get_context builder))
+    ~base:(domain_field_addr state builder loc Domainstate.Domain_extra_params)
+    ~index
+
 (* A full application of a function of another compilation unit goes through its
    static closure, like native code: the code pointer is field 0 for unary
    functions and field 2 otherwise, and the closure is the last argument. *)
@@ -40,8 +50,15 @@ let call_through_closure state builder loc ~closure_symbol ~args ~result_type =
            ~index:code_field)
       ~result_type:(llvm_ptr_type ctx)
   in
-  call_ocaml state builder loc (Pointer code) ~args:(args @ [closure])
-    ~result_type
+  let in_registers, in_domain_state =
+    split_at max_register_args (args @ [closure])
+  in
+  List.iteri
+    (fun index value ->
+      create_llvm_store builder loc ~value
+        ~addr:(extra_param_addr state builder loc index))
+    in_domain_state;
+  call_ocaml state builder loc (Pointer code) ~args:in_registers ~result_type
 
 module Call_op : PATTERN = struct
   let op_name = "ocaml.call"
@@ -123,8 +140,10 @@ end
 (* The results of the local calls whose value the function returns directly: the
    last operation before [ocaml.return], looking through the branches of a final
    [ocaml.if_then_else]. A call returning a different representation than the
-   function cannot reuse its frame. *)
-let tail_calls mlir_ctx ~result_type region =
+   function, or passing more arguments on the stack than the function received,
+   cannot reuse its frame. *)
+let tail_calls mlir_ctx ~result_type ~num_args region =
+  let stack_args n = max 0 (n - max_register_args) in
   let rec of_block acc block =
     let ops = Operation.Block.fold_ops (fun acc op -> op :: acc) [] block in
     match ops with
@@ -139,6 +158,8 @@ let tail_calls mlir_ctx ~result_type region =
       match Operation.get_name last with
       | "ocaml.call"
         when Operation.get_attr last "module_name" = None
+             && stack_args (Operation.get_num_operands last)
+                <= stack_args num_args
              && Type.equal
                   (convert_type mlir_ctx (Value.get_type res))
                   result_type ->
@@ -183,7 +204,9 @@ module Function_op : PATTERN = struct
         (Operation.Region.get_first_block src_region)
     in
     let saved_tail_calls = state.tail_calls in
-    state.tail_calls <- tail_calls mlir_ctx ~result_type src_region;
+    state.tail_calls
+      <- tail_calls mlir_ctx ~result_type ~num_args:(List.length arg_types)
+           src_region;
     define_ocaml_function state builder loc ~sym_name:mangled_name ~arg_types
       ~result_types:[result_type] (fun params ->
         let fn_env =
