@@ -129,10 +129,9 @@ CAMLprim value caml_mlir_run_llvm_passes(value v_module, value v_machine,
   CAMLparam3(v_module, v_machine, v_passes);
   reserve_call_frames();
   LLVMPassBuilderOptionsRef options = LLVMCreatePassBuilderOptions();
-  LLVMErrorRef err =
-      LLVMRunPasses((LLVMModuleRef)Nativeint_val(v_module),
-                    String_val(v_passes),
-                    (LLVMTargetMachineRef)Nativeint_val(v_machine), options);
+  LLVMErrorRef err = LLVMRunPasses(
+      (LLVMModuleRef)Nativeint_val(v_module), String_val(v_passes),
+      (LLVMTargetMachineRef)Nativeint_val(v_machine), options);
   LLVMDisposePassBuilderOptions(options);
   if (err != NULL) {
     char *msg = LLVMGetErrorMessage(err);
