@@ -2099,3 +2099,37 @@ let%expect_test "empty_arrays_in_unit_with_mangled_name" =
     0 0
     true
     |}]
+
+let%expect_test "constant_array_literals_are_copied" =
+  let t =
+    test_compile_and_run_stdlib ~name:"constant_array_literals_are_copied"
+      ~code:
+        {|
+    let floats = [| 1.5; 2.5; nan; infinity; -0.0; 1e-310 |]
+    let ints = [| 1; 2; 3; 4; 5; max_int; min_int |]
+    let chars = [| 'a'; 'b'; 'c'; 'd'; 'e' |]
+    let fresh () = [| 1.0; 2.0; 3.0; 4.0; 5.0 |]
+
+    let () =
+      Array.iter (Printf.printf "%h ") floats;
+      print_newline ();
+      Array.iter (Printf.printf "%d ") ints;
+      print_newline ();
+      Array.iter print_char chars;
+      print_newline ();
+      let x = fresh () in
+      x.(0) <- 9.0;
+      Printf.printf "%g %g %b\n" x.(0) (fresh ()).(0) (fresh () == fresh ());
+      Gc.full_major ();
+      Printf.printf "%g\n" (Array.fold_left ( +. ) 0. (fresh ()))
+  |}
+  in
+  verify_stdout t;
+  [%expect
+    {|
+    0x1.8p+0 0x1.4p+1 nan infinity -0x0p+0 0x0.012688b70e62bp-1022
+    1 2 3 4 5 4611686018427387903 -4611686018427387904
+    abcde
+    9 1 false
+    15
+    |}]

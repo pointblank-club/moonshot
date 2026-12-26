@@ -305,6 +305,40 @@ let array_element_kind env array_ty =
     Float_array
   | _ -> Generic_array
 
+(* Like native code, literals of more than four constants are static data that
+   each evaluation copies (see [Translcore]). *)
+let constant_array_literal ctx kind (elements : Typedtree.expression list) =
+  let constants value =
+    List.fold_right
+      (fun (e : Typedtree.expression) acc ->
+        match acc, e.exp_desc with
+        | Some values, Texp_constant c ->
+          Option.map (fun v -> v :: values) (value c)
+        | _ -> None)
+      elements (Some [])
+  in
+  let dense element_type print values =
+    Attribute.parse ctx
+      (Printf.sprintf "array<%s: %s>" element_type
+         (String.concat ", " (List.map print values)))
+  in
+  if List.compare_length_with elements 4 <= 0
+  then None
+  else
+    match kind with
+    | Float_array ->
+      constants (function
+        | Const_float f -> Some (Int64.bits_of_float (float_of_string f))
+        | _ -> None)
+      |> Option.map (dense "f64" (Printf.sprintf "0x%016Lx"))
+    | Value_array ->
+      constants (function
+        | Const_int n -> Some n
+        | Const_char c -> Some (Char.code c)
+        | _ -> None)
+      |> Option.map (dense "i64" string_of_int)
+    | Generic_array -> None
+
 let rec map_ocaml_type_to_mlir ?(ocaml_env = Env.empty) ctx ty =
   let ty = expand ocaml_env ty in
   match Types.get_desc ty with
@@ -2014,13 +2048,24 @@ and compile_expr_desc st (env : env) block (expr : Typedtree.expression) =
       create_block_set builder loc block record (field_offset lbl) value
     | _ -> unsupported ~loc:error_loc "unsupported record representation")
   | Texp_array (_, _, elements, _) -> (
+    let kind = array_element_kind expr.exp_env expr.exp_type in
     let length = List.length elements in
-    match array_element_kind expr.exp_env expr.exp_type with
-    | _ when length = 0 ->
+    match constant_array_literal ctx kind elements, kind with
+    | Some value, _ ->
+      let value_type = ocaml_value_type ctx in
+      let template =
+        with_block builder block (fun () ->
+            Ocaml_ops.Constant_op.create_value builder ~value
+              ~result_type:value_type loc)
+      in
+      create_coerce builder loc block
+        (create_runtime_call st loc block "caml_obj_dup" [template] value_type)
+        (result_type ())
+    | None, _ when length = 0 ->
       create_coerce builder loc block
         (create_empty_block builder loc block)
         (result_type ())
-    | Value_array when length > Helpers.max_young_wosize ->
+    | None, Value_array when length > Helpers.max_young_wosize ->
       (* Filling the array as its elements are computed keeps one value live
          across their allocations rather than all those already computed. *)
       let array =
@@ -2036,7 +2081,7 @@ and compile_expr_desc st (env : env) block (expr : Typedtree.expression) =
               : Value.t))
         (List.rev elements);
       array
-    | kind -> (
+    | None, _ -> (
       let values = compile_right_to_left compile elements in
       match kind with
       | Float_array ->
