@@ -286,8 +286,15 @@ let create_llvm_func state builder loc ?(linkage = "external")
   let garbage_collector =
     if is_definition && cconv = ocaml_cconv then Some gc_strategy else None
   in
+  (* Without implicit vector code, no vector of GC pointers can be live across a
+     safepoint: the OCaml frametable describes single words only. *)
   let passthrough =
-    if noinline then Some (Attribute.parse ctx "[\"noinline\"]") else None
+    match
+      (if noinline then ["\"noinline\""] else [])
+      @ if Option.is_some garbage_collector then ["\"noimplicitfloat\""] else []
+    with
+    | [] -> None
+    | attrs -> Some (Attribute.parse ctx ("[" ^ String.concat ", " attrs ^ "]"))
   in
   (* Natively compiled OCaml code uses RBP as a scratch register, while the
      fork's OCaml calling convention treats it as callee-saved: no value may

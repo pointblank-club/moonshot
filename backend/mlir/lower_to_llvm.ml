@@ -82,7 +82,10 @@ let lower_module ~module_name ocaml_mod =
 (* Same pipeline as the OxCaml LLVM backend: optimise first, then make every
    safepoint explicit so that the fork's AsmPrinter emits the frametable
    ([caml<Module>__frametable], named after the module identifier). *)
-let pass_pipeline = "default<O2>,rewrite-statepoints-for-gc"
+let optimise_and_rewrite_statepoints llvm_mod tm =
+  Caml_bindings.run_llvm_passes llvm_mod tm "default<O2>";
+  Caml_bindings.extract_gc_results_early llvm_mod;
+  Caml_bindings.run_llvm_passes llvm_mod tm "rewrite-statepoints-for-gc"
 
 let emit_object ~module_name ~output_prefix std_mod =
   let open Target.Llvmir in
@@ -103,6 +106,6 @@ let emit_object ~module_name ~output_prefix std_mod =
   in
   Llvm.Module.set_data_layout_from_target_machine llvm_mod tm;
   Llvm.Module.print_to_file llvm_mod (output_prefix ^ ".ll");
-  Caml_bindings.run_llvm_passes llvm_mod.raw tm pass_pipeline;
+  optimise_and_rewrite_statepoints llvm_mod.raw tm;
   Llvm.target_machine_emit_to_file tm llvm_mod.raw (output_prefix ^ ".o")
     LLVMObjectFile

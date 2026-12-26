@@ -66,6 +66,54 @@ static void reserve_call_frames(void) {
   }
 }
 
+static int contains_gc_pointer(LLVMTypeRef ty) {
+  switch (LLVMGetTypeKind(ty)) {
+  case LLVMPointerTypeKind:
+    return LLVMGetPointerAddressSpace(ty) == 1;
+  case LLVMStructTypeKind:
+    for (unsigned i = 0; i < LLVMCountStructElementTypes(ty); i++)
+      if (contains_gc_pointer(LLVMStructGetTypeAtIndex(ty, i)))
+        return 1;
+    return 0;
+  default:
+    return 0;
+  }
+}
+
+/* RewriteStatepointsForGC relocates GC pointers held in SSA values of pointer
+   type only, not inside aggregates. OCaml calls return their results in an
+   aggregate, and optimisations may sink the extractvalue that reads a pointer
+   out of it past later safepoints, where a moving GC would leave it stale.
+   Every such extractvalue is moved back right after its call. */
+CAMLprim value caml_mlir_extract_gc_results_early(value v_module) {
+  CAMLparam1(v_module);
+  LLVMModuleRef module = (LLVMModuleRef)Nativeint_val(v_module);
+  LLVMBuilderRef builder =
+      LLVMCreateBuilderInContext(LLVMGetModuleContext(module));
+  for (LLVMValueRef fn = LLVMGetFirstFunction(module); fn != NULL;
+       fn = LLVMGetNextFunction(fn))
+    for (LLVMBasicBlockRef bb = LLVMGetFirstBasicBlock(fn); bb != NULL;
+         bb = LLVMGetNextBasicBlock(bb))
+      for (LLVMValueRef insn = LLVMGetFirstInstruction(bb); insn != NULL;
+           insn = LLVMGetNextInstruction(insn)) {
+        if (!LLVMIsACallInst(insn) || !contains_gc_pointer(LLVMTypeOf(insn)))
+          continue;
+        LLVMValueRef next = LLVMGetNextInstruction(insn);
+        LLVMUseRef use = LLVMGetFirstUse(insn);
+        while (use != NULL) {
+          LLVMValueRef user = LLVMGetUser(use);
+          use = LLVMGetNextUse(use);
+          if (LLVMIsAExtractValueInst(user) && user != next) {
+            LLVMPositionBuilderBefore(builder, next);
+            LLVMInstructionRemoveFromParent(user);
+            LLVMInsertIntoBuilder(builder, user);
+          }
+        }
+      }
+  LLVMDisposeBuilder(builder);
+  CAMLreturn(Val_unit);
+}
+
 CAMLprim value caml_mlir_run_llvm_passes(value v_module, value v_machine,
                                          value v_passes) {
   CAMLparam3(v_module, v_machine, v_passes);
