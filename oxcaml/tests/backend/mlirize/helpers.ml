@@ -21,6 +21,8 @@ let clean_temp_files prefix =
   let extensions =
     [ ".ml";
       ".o";
+      "_helpers.c";
+      "_helpers.o";
       ".cmi";
       ".cmx";
       ".mlir";
@@ -81,19 +83,23 @@ let test_compile_impl ~cleanup ~stdlib ~name ~code =
   let oc = open_out (prefix ^ ".ml") in
   output_string oc code;
   close_out oc;
+  (* Tests run in parallel, so each compiles its own copy of the C helpers. *)
+  let oc = open_out (prefix ^ "_helpers.c") in
+  output_string oc (read_file "helpers.c");
+  close_out oc;
   (* Run compiler *)
   let cmd =
     if stdlib
     then
       Printf.sprintf
         "env OCAML_COLOR=never OXCAML_TEST=1 %s -nostdlib -I %s -mlir-backend \
-         -ccopt -I%s -c %s.ml helpers.c > %s.stdout 2>&1"
-        ocamlopt (find_stdlib ()) ocamllib prefix prefix
+         -ccopt -I%s -c %s.ml %s_helpers.c > %s.stdout 2>&1"
+        ocamlopt (find_stdlib ()) ocamllib prefix prefix prefix
     else
       Printf.sprintf
         "env OCAML_COLOR=never OXCAML_TEST=1 %s -nostdlib -nopervasives \
-         -mlir-backend -ccopt -I%s -c %s.ml helpers.c > %s.stdout 2>&1"
-        ocamlopt ocamllib prefix prefix
+         -mlir-backend -ccopt -I%s -c %s.ml %s_helpers.c > %s.stdout 2>&1"
+        ocamlopt ocamllib prefix prefix prefix
   in
   let exit_status = Sys.command cmd in
   (* Print compiler stdout *)
@@ -130,9 +136,9 @@ let run_compiled t ~name =
   let stdlib = find_stdlib () in
   let bin_cmd =
     Printf.sprintf
-      "%s -nostdlib -I %s %s/stdlib.cmxa %s.cmx helpers.o -o %s.exe > \
+      "%s -nostdlib -I %s %s/stdlib.cmxa %s.cmx %s_helpers.o -o %s.exe > \
        %s.build_bin.stdout 2>&1"
-      (find_ocamlopt ()) stdlib stdlib prefix prefix prefix
+      (find_ocamlopt ()) stdlib stdlib prefix prefix prefix prefix
   in
   let bin_exit = Sys.command bin_cmd in
   let run_stdout =
