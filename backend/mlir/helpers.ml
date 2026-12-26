@@ -415,19 +415,38 @@ let add_module_asm state ~name lines =
   if not (List.mem_assoc name state.module_asm)
   then state.module_asm <- (name, lines) :: state.module_asm
 
-let inline_asm builder loc ~asm ~constraints ~operands ~results =
+let inline_asm ?(side_effects = true) builder loc ~asm ~constraints ~operands
+    ~results =
   let ctx = OpBuilder.get_context builder in
   let attrs =
     [ OpBuilder.get_named_attr builder "asm_string"
         (OpBuilder.get_string_attr builder asm);
       OpBuilder.get_named_attr builder "constraints"
         (OpBuilder.get_string_attr builder constraints);
-      OpBuilder.get_named_attr builder "has_side_effects"
-        (OpBuilder.get_unit_attr builder);
       OpBuilder.get_named_attr builder "tail_call_kind"
         (Attribute.parse ctx "#llvm.tailcallkind<none>") ]
+    @
+    if side_effects
+    then
+      [ OpBuilder.get_named_attr builder "has_side_effects"
+          (OpBuilder.get_unit_attr builder) ]
+    else []
   in
   OpBuilder.create_op builder ~attrs ~operands ~results "llvm.inline_asm" loc
+
+(* The OCaml frametable cannot describe a pointer into the middle of a block, so
+   a field address must not be live across a safepoint: rewriting statepoints
+   recomputes it from its block afterwards, provided it reaches the block
+   through address arithmetic alone. Casts from integers do not end that search,
+   so a block whose address is computed as an integer is turned into a pointer
+   by an opaque asm. *)
+let block_at_address builder loc addr =
+  let ctx = OpBuilder.get_context builder in
+  Operation.get_result
+    (inline_asm ~side_effects:false builder loc ~asm:"" ~constraints:"=r,0"
+       ~operands:[addr]
+       ~results:[llvm_value_type ctx])
+    0
 
 let current_frame state = Option.get state.frame
 
@@ -615,15 +634,17 @@ let max_young_wosize = 256
 
 let no_scan_tag = 251
 
-(* Minor-heap fast path; the slow path asks the runtime for the block, which may
-   run a minor collection. Fields are left for the caller to fill. *)
+(* Allocation in the minor heap, as native code does it: the young pointer goes
+   down by the size of the block, and when it crosses the young limit the
+   runtime is entered as from OCaml code, which may run a minor collection and
+   asynchronous callbacks (signal handlers, finalisers, memprof) before it makes
+   room. Fields are left for the caller to fill. *)
 let alloc_small state builder loc ~tag ~wosize =
   let ctx = OpBuilder.get_context builder in
   let i64 = Type.i64 ctx in
-  let value_ty = llvm_value_type ctx in
-  let young = load_young state builder loc in
   let new_young =
-    Llvm_ops.Sub_op.create_value builder ~lhs:young
+    Llvm_ops.Sub_op.create_value builder
+      ~lhs:(load_young state builder loc)
       ~rhs:(llvm_i64_const builder loc (Int64.of_int ((wosize + 1) * 8)))
       ~result_type:i64 loc
   in
@@ -637,37 +658,36 @@ let alloc_small state builder loc ~tag ~wosize =
       ~predicate:(OpBuilder.get_i64_integer_attr builder 9L (* uge *))
       ~lhs:new_young ~rhs:limit ~result_type:(Type.i1 ctx) loc
   in
-  let fast = append_block builder loc in
-  let slow = append_block builder loc in
-  let merge = append_block builder ~arg_types:[value_ty] loc in
-  create_llvm_cond_br builder loc ~cond:fits ~true_dest:fast ~true_operands:[]
-    ~false_dest:slow ~false_operands:[];
-  OpBuilder.set_insertion_point_to_end builder fast;
   store_young state builder loc new_young;
+  let slow = append_block builder loc in
+  let allocated = append_block builder loc in
+  create_llvm_cond_br builder loc ~cond:fits ~true_dest:allocated
+    ~true_operands:[] ~false_dest:slow ~false_operands:[];
+  OpBuilder.set_insertion_point_to_end builder slow;
+  let from_caml_and_track = 3 in
+  ignore
+    (call_c state builder loc ~symbol:"caml_alloc_small_dispatch"
+       ~args:
+         [ load_ds state builder loc;
+           llvm_i64_const builder loc (Int64.of_int wosize);
+           llvm_i32_const builder loc from_caml_and_track;
+           llvm_i32_const builder loc 1;
+           llvm_i64_const builder loc 0L ]
+       ~result_type:i64
+      : Value.t);
+  create_llvm_br builder loc ~dest:allocated ~operands:[];
+  OpBuilder.set_insertion_point_to_end builder allocated;
+  let header_addr = load_young state builder loc in
   let header = Int64.(logor (shift_left (of_int wosize) 10) (of_int tag)) in
   create_llvm_store builder loc
     ~value:(llvm_i64_const builder loc header)
     ~addr:
-      (Llvm_ops.Int_to_ptr_op.create_value builder ~arg:new_young
+      (Llvm_ops.Int_to_ptr_op.create_value builder ~arg:header_addr
          ~result_type:(llvm_ptr_type ctx) loc);
-  let block =
-    int_to_value builder loc
-      (Llvm_ops.Add_op.create_value builder ~lhs:new_young
-         ~rhs:(llvm_i64_const builder loc 8L)
-         ~result_type:i64 loc)
-  in
-  create_llvm_br builder loc ~dest:merge ~operands:[block];
-  OpBuilder.set_insertion_point_to_end builder slow;
-  let block =
-    call_c state builder loc ~symbol:"caml_alloc_small"
-      ~args:
-        [ llvm_i64_const builder loc (Int64.of_int wosize);
-          llvm_i32_const builder loc tag ]
-      ~result_type:value_ty
-  in
-  create_llvm_br builder loc ~dest:merge ~operands:[block];
-  OpBuilder.set_insertion_point_to_end builder merge;
-  Operation.Block.get_argument merge 0
+  block_at_address builder loc
+    (Llvm_ops.Add_op.create_value builder ~lhs:header_addr
+       ~rhs:(llvm_i64_const builder loc 8L)
+       ~result_type:i64 loc)
 
 (* Allocates a block of [tag] whose one-word fields are [fields] (LLVM values of
    type i64, f64 or GC pointer). This is the single allocation path of the
@@ -678,7 +698,15 @@ let alloc_block state builder loc ~tag fields =
   let field_addr block i =
     llvm_gep_const builder loc ~elem_type:(Type.i64 ctx) ~base:block ~index:i
   in
-  if wosize <= max_young_wosize
+  if wosize = 0
+  then (
+    (* A block without fields is static data, like the runtime's atoms: in the
+       minor heap its zero header would read as a forwarding mark. *)
+    let header = Buffer.create 8 in
+    encode_le64 header (create_boxed_header ~tag ~data_words:0);
+    static_block_value builder loc
+      (define_static_block state builder loc (Buffer.contents header)))
+  else if wosize <= max_young_wosize
   then (
     let block = alloc_small state builder loc ~tag ~wosize in
     List.iteri

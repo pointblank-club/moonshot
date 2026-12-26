@@ -183,7 +183,7 @@ let define_trampoline state builder loc ~sym_name ~body_sym ~arg_types
       return_ocaml_multi state builder loc
         (llvm_i64_const builder loc 1L
          :: List.map (zero_value builder loc) result_types
-        @ [int_to_value builder loc exn_bits]))
+        @ [block_at_address builder loc exn_bits]))
 
 module Try_op : PATTERN = struct
   let op_name = "ocaml.try"
