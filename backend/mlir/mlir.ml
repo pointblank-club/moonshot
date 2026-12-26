@@ -145,6 +145,10 @@ let create_global builder loc block symbol =
   with_block builder block (fun () ->
       Ocaml_ops.Global_op.create_value builder ~symbol loc)
 
+let create_empty_block builder loc block =
+  with_block builder block (fun () ->
+      Ocaml_ops.Empty_block_op.create_value builder loc)
+
 let create_alloc_block builder loc block tag fields =
   with_block builder block (fun () ->
       Ocaml_ops.Alloc_block_op.create_value builder ~tag:(Int64.of_int tag)
@@ -1676,14 +1680,10 @@ let closure_of_code st block ~loc ~name ~env ~captured ~param_type ~result_type
            def_body
          } ])
 
-(* A module block; modules without runtime components are never read. *)
 let module_block st block loc components =
   let builder = st.builder in
   match components with
-  | [] ->
-    create_coerce builder loc block
-      (create_unit builder loc block)
-      (ocaml_value_type (OpBuilder.get_context builder))
+  | [] -> create_empty_block builder loc block
   | _ :: _ -> create_alloc_block builder loc block 0 components
 
 let module_path_value st env block ~(loc : Ocaml_location.t) ~ocaml_env path =
@@ -2016,6 +2016,10 @@ and compile_expr_desc st (env : env) block (expr : Typedtree.expression) =
   | Texp_array (_, _, elements, _) -> (
     let length = List.length elements in
     match array_element_kind expr.exp_env expr.exp_type with
+    | _ when length = 0 ->
+      create_coerce builder loc block
+        (create_empty_block builder loc block)
+        (result_type ())
     | Value_array when length > Helpers.max_young_wosize ->
       (* Filling the array as its elements are computed keeps one value live
          across their allocations rather than all those already computed. *)
@@ -2034,15 +2038,14 @@ and compile_expr_desc st (env : env) block (expr : Typedtree.expression) =
       array
     | kind -> (
       let values = compile_right_to_left compile elements in
-      match kind, values with
-      | Float_array, _ ->
+      match kind with
+      | Float_array ->
         create_alloc_float_array builder loc block
           (List.map
              (fun v -> create_coerce builder loc block v (ocaml_float_type ctx))
              values)
-      | Value_array, _ | Generic_array, [] ->
-        create_alloc_array builder loc block values
-      | Generic_array, _ :: _ ->
+      | Value_array -> create_alloc_array builder loc block values
+      | Generic_array ->
         create_runtime_call st loc block "caml_make_array"
           [create_alloc_array builder loc block values]
           (result_type ())))
@@ -3302,10 +3305,17 @@ let compile_from_typed ~module_name ~output_prefix ~ppf_dump
   let oc = open_out (output_prefix ^ ".mlir") in
   output_string oc (Operation.to_string ~debug_info:true ocaml_mod);
   close_out oc;
-  let std_mod = Lower_to_llvm.lower_module ~module_name ocaml_mod in
+  (* Unit-level symbols carry the unit name mangled like native code does. *)
+  let linkage_module_name =
+    Symbol.linkage_name_for_ocamlobjinfo (Symbol.for_current_unit ())
+  in
+  let std_mod =
+    Lower_to_llvm.lower_module ~module_name:linkage_module_name ocaml_mod
+  in
   let std_op = BuiltinOps.ModuleOp.get_operation std_mod in
   let std_oc = open_out (output_prefix ^ "_std.mlir") in
   output_string std_oc (Operation.to_string std_op);
   close_out std_oc;
-  Lower_to_llvm.emit_object ~module_name ~output_prefix std_mod;
+  Lower_to_llvm.emit_object ~module_name:linkage_module_name ~output_prefix
+    std_mod;
   Format.fprintf ppf_dump "Generated object file: %s.o\n%!" output_prefix

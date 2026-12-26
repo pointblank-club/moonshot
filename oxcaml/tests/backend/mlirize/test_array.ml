@@ -229,9 +229,10 @@ let%expect_test "empty_array_constant" =
     ocaml.module @Empty_array_constant {
       ocaml.module_block "camlEmpty_array_constant"(1), "camlEmpty_array_constant__mlir_private"(0) loc(#loc)
       ocaml.entry {
-        %0 = ocaml.alloc_array() : () -> !ocaml.array loc(#loc1)
-        %1 = ocaml.global "camlEmpty_array_constant" : !ocaml.value loc(#loc2)
-        %2 = ocaml.block_set %1[0] = %0 {initialize} : !ocaml.value, !ocaml.array -> !ocaml.unit loc(#loc2)
+        %0 = ocaml.empty_block : !ocaml.value loc(#loc1)
+        %1 = ocaml.coerce %0 : !ocaml.value -> !ocaml.array loc(#loc1)
+        %2 = ocaml.global "camlEmpty_array_constant" : !ocaml.value loc(#loc2)
+        %3 = ocaml.block_set %2[0] = %1 {initialize} : !ocaml.value, !ocaml.array -> !ocaml.unit loc(#loc2)
       } loc(#loc)
     } loc(#loc)
     #loc = loc(unknown)
@@ -263,34 +264,38 @@ let%expect_test "empty_array_constant" =
         %3 = llvm.alloca %2 x i64 : (i64) -> !llvm.ptr
         llvm.store %arg0, %3 : i64, !llvm.ptr
         llvm.store %arg1, %1 : i64, !llvm.ptr
-        %4 = llvm.mlir.addressof @camlEmpty_array_constant.1 : !llvm.ptr
-        %5 = llvm.getelementptr %4[8] : (!llvm.ptr) -> !llvm.ptr, i8
-        %6 = llvm.addrspacecast %5 : !llvm.ptr to !llvm.ptr<1>
-        %7 = llvm.mlir.addressof @camlEmpty_array_constant : !llvm.ptr
-        %8 = llvm.addrspacecast %7 : !llvm.ptr to !llvm.ptr<1>
-        %9 = llvm.getelementptr %8[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
-        %10 = llvm.mlir.addressof @caml_initialize : !llvm.ptr
-        %11 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
-        %12 = llvm.load %1 : !llvm.ptr -> i64
-        %13 = llvm.load %3 : !llvm.ptr -> i64
-        %14 = llvm.mlir.constant(0 : i64) : i64
-        %15 = llvm.call cc_11 %11(%13, %12, %10, %14, %9, %6) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, !llvm.ptr<1>, !llvm.ptr<1>) -> !llvm.struct<(i64, i64, i64)>
-        %16 = llvm.extractvalue %15[0] : !llvm.struct<(i64, i64, i64)>
-        llvm.store %16, %3 : i64, !llvm.ptr
-        %17 = llvm.extractvalue %15[1] : !llvm.struct<(i64, i64, i64)>
-        llvm.store %17, %1 : i64, !llvm.ptr
-        %18 = llvm.extractvalue %15[2] : !llvm.struct<(i64, i64, i64)>
+        %4 = llvm.mlir.addressof @camlEmpty_array_constant__mlir_empty : !llvm.ptr
+        %5 = llvm.addrspacecast %4 : !llvm.ptr to !llvm.ptr<1>
+        %6 = llvm.mlir.addressof @camlEmpty_array_constant : !llvm.ptr
+        %7 = llvm.addrspacecast %6 : !llvm.ptr to !llvm.ptr<1>
+        %8 = llvm.getelementptr %7[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        %9 = llvm.mlir.addressof @caml_initialize : !llvm.ptr
+        %10 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
+        %11 = llvm.load %1 : !llvm.ptr -> i64
+        %12 = llvm.load %3 : !llvm.ptr -> i64
+        %13 = llvm.mlir.constant(0 : i64) : i64
+        %14 = llvm.call cc_11 %10(%12, %11, %9, %13, %8, %5) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, !llvm.ptr<1>, !llvm.ptr<1>) -> !llvm.struct<(i64, i64, i64)>
+        %15 = llvm.extractvalue %14[0] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %15, %3 : i64, !llvm.ptr
+        %16 = llvm.extractvalue %14[1] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %16, %1 : i64, !llvm.ptr
+        %17 = llvm.extractvalue %14[2] : !llvm.struct<(i64, i64, i64)>
+        %18 = llvm.mlir.constant(1 : i64) : i64
         %19 = llvm.mlir.constant(1 : i64) : i64
-        %20 = llvm.mlir.constant(1 : i64) : i64
-        %21 = llvm.load %1 : !llvm.ptr -> i64
-        %22 = llvm.load %3 : !llvm.ptr -> i64
-        %23 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
-        %24 = llvm.insertvalue %22, %23[0] : !llvm.struct<(i64, i64, i64)>
-        %25 = llvm.insertvalue %21, %24[1] : !llvm.struct<(i64, i64, i64)>
-        %26 = llvm.insertvalue %20, %25[2] : !llvm.struct<(i64, i64, i64)>
-        llvm.return %26 : !llvm.struct<(i64, i64, i64)>
+        %20 = llvm.load %1 : !llvm.ptr -> i64
+        %21 = llvm.load %3 : !llvm.ptr -> i64
+        %22 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
+        %23 = llvm.insertvalue %21, %22[0] : !llvm.struct<(i64, i64, i64)>
+        %24 = llvm.insertvalue %20, %23[1] : !llvm.struct<(i64, i64, i64)>
+        %25 = llvm.insertvalue %19, %24[2] : !llvm.struct<(i64, i64, i64)>
+        llvm.return %25 : !llvm.struct<(i64, i64, i64)>
       }
-      llvm.mlir.global external constant @camlEmpty_array_constant.1("\00\03\00\00\00\00\00\00") {addr_space = 0 : i32}
+      llvm.mlir.global external @camlEmpty_array_constant__mlir_empty__mlir_block(dense<768> : tensor<1xi64>) {addr_space = 0 : i32} : !llvm.array<1 x i64>
+      llvm.mlir.alias external @camlEmpty_array_constant__mlir_empty : i64 {
+        %0 = llvm.mlir.addressof @camlEmpty_array_constant__mlir_empty__mlir_block : !llvm.ptr
+        %1 = llvm.getelementptr %0[8] : (!llvm.ptr) -> !llvm.ptr, i8
+        llvm.return %1 : !llvm.ptr
+      }
       llvm.func @caml_initialize()
       llvm.func @caml_c_call()
       llvm.mlir.global external @camlEmpty_array_constant__data_begin(0 : i64) {addr_space = 0 : i32} : i64
@@ -307,13 +312,14 @@ let%expect_test "empty_array_constant" =
 
     @camlEmpty_array_constant__mlir_block = global [2 x i64] [i64 1792, i64 1]
     @camlEmpty_array_constant__gc_roots = global [2 x ptr] [ptr @camlEmpty_array_constant, ptr null]
-    @camlEmpty_array_constant.1 = constant [8 x i8] c"\00\03\00\00\00\00\00\00"
+    @camlEmpty_array_constant__mlir_empty__mlir_block = global [1 x i64] [i64 768]
     @camlEmpty_array_constant__data_begin = global i64 0
     @camlEmpty_array_constant__data_end = global i64 0
     @camlEmpty_array_constant__code_begin = global i64 0
     @camlEmpty_array_constant__code_end = global i64 0
 
     @camlEmpty_array_constant = alias i64, getelementptr inbounds nuw (i8, ptr @camlEmpty_array_constant__mlir_block, i64 8)
+    @camlEmpty_array_constant__mlir_empty = alias i64, getelementptr inbounds nuw (i8, ptr @camlEmpty_array_constant__mlir_empty__mlir_block, i64 8)
 
     ; Function Attrs: noimplicitfloat
     define ocamlcc { i64, i64, i64 } @camlEmpty_array_constant__entry(i64 %0, i64 %1) #0 gc "statepoint-example" {
@@ -323,7 +329,7 @@ let%expect_test "empty_array_constant" =
       store i64 %1, ptr %3, align 4
       %5 = load i64, ptr %3, align 4
       %6 = load i64, ptr %4, align 4
-      %7 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %6, i64 %5, ptr @caml_initialize, i64 0, ptr addrspace(1) addrspacecast (ptr @camlEmpty_array_constant to ptr addrspace(1)), ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlEmpty_array_constant.1, i64 8) to ptr addrspace(1)))
+      %7 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %6, i64 %5, ptr @caml_initialize, i64 0, ptr addrspace(1) addrspacecast (ptr @camlEmpty_array_constant to ptr addrspace(1)), ptr addrspace(1) addrspacecast (ptr @camlEmpty_array_constant__mlir_empty to ptr addrspace(1)))
       %8 = extractvalue { i64, i64, i64 } %7, 0
       store i64 %8, ptr %4, align 4
       %9 = extractvalue { i64, i64, i64 } %7, 1
@@ -2068,4 +2074,28 @@ let%expect_test "multibyte accesses to bigstrings, bytes and strings" =
   [%expect {|
     1234 5060708
     201 5060201
+    |}]
+
+let%expect_test "empty_arrays_in_unit_with_mangled_name" =
+  let t =
+    test_compile_and_run_stdlib ~name:"empty-arrays"
+      ~code:
+        {|
+    let empty_floats : float array = [||]
+    let empty_ints : int array = [||]
+    let length a = Array.length a
+
+    let () =
+      Printf.printf "%b %b\n" (empty_floats = Array.make 0 0.0)
+        (compare empty_ints (Array.make 0 0) = 0);
+      Printf.printf "%d %d\n" (length empty_floats) (length [||]);
+      let generic () = [||] in
+      Printf.printf "%b\n" (generic () == generic ())
+  |}
+  in
+  verify_stdout t;
+  [%expect {|
+    true true
+    0 0
+    true
     |}]

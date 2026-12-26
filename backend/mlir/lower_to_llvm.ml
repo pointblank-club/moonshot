@@ -62,6 +62,43 @@ let set_module_asm std_mod lines =
     let name = StringRef.of_string "llvm.module_asm" in
     Bindings.Ir.mlirOperationSetAttributeByName op.raw name.raw attr.raw
 
+(* Symbols are written like native code writes them in assembly (see
+   [Asm_symbol.escape]): characters other than letters, digits, [_] and [.]
+   become [$xx]. *)
+let escape_symbol name =
+  let b = Buffer.create (String.length name) in
+  String.iter
+    (function
+      | ('A' .. 'Z' | 'a' .. 'z' | '0' .. '9' | '_' | '.') as c ->
+        Buffer.add_char b c
+      | c -> Printf.bprintf b "$%02x" (Char.code c))
+    name;
+  Buffer.contents b
+
+let escape_symbols std_mod =
+  let mod_op = BuiltinOps.ModuleOp.get_operation std_mod in
+  let ctx = Operation.get_context mod_op in
+  let sym_name = StringRef.of_string "sym_name" in
+  Operation.Region.get_first_block (Operation.get_first_region mod_op)
+  |> Operation.Block.iter_ops (fun op ->
+      match Operation.get_attr op "sym_name" with
+      | Some attr when Attribute.is_string attr ->
+        let name = Attribute.get_string_value attr in
+        let escaped = escape_symbol name in
+        if not (String.equal name escaped)
+        then (
+          let old_ref = StringRef.of_string name in
+          let new_ref = StringRef.of_string escaped in
+          ignore
+            (Bindings.Ir.mlirSymbolTableReplaceAllSymbolUses old_ref.raw
+               new_ref.raw mod_op.raw
+              : Bindings.Support.mlir_logical_result);
+          Bindings.Ir.mlirOperationSetAttributeByName op.raw sym_name.raw
+            (Attribute.get_string ctx escaped).raw;
+          (* The C strings must outlive the calls. *)
+          ignore (Sys.opaque_identity (old_ref, new_ref, sym_name)))
+      | _ -> ())
+
 let lower_module ~module_name ocaml_mod =
   let mlir_ctx = Operation.get_context ocaml_mod in
   let builder = OpBuilder.create mlir_ctx in
@@ -77,6 +114,7 @@ let lower_module ~module_name ocaml_mod =
   let ctx = { state; builder; lower_region } in
   ignore (apply_pattern ctx Value_map.empty ocaml_mod : Value.t Value_map.t);
   set_module_asm std_mod (List.rev state.module_asm |> List.concat_map snd);
+  escape_symbols std_mod;
   std_mod
 
 (* Same pipeline as the OxCaml LLVM backend: optimise first, then make every
@@ -94,7 +132,8 @@ let emit_object ~module_name ~output_prefix std_mod =
   let llvm_mod = Llvm.Module.create_from_mlir_module std_mod llvm_ctx in
   Caml_bindings.remap_ocaml_calling_conventions llvm_mod.raw;
   Llvm.Module.add_ident_metadata llvm_mod llvm_ctx "OCaml MLIR dialect unknown";
-  Llvm.Module.set_identifier_and_source_file_name llvm_mod ~ident:module_name
+  Llvm.Module.set_identifier_and_source_file_name llvm_mod
+    ~ident:(escape_symbol module_name)
     ~source_filename:(Filename.basename output_prefix ^ ".ml");
   let triple = Llvm.get_default_target_triple () in
   Llvm.Module.set_target llvm_mod triple;

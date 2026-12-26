@@ -152,6 +152,19 @@ module Global_op : PATTERN = struct
       env
 end
 
+module Empty_block_op : PATTERN = struct
+  let op_name = "ocaml.empty_block"
+
+  let lower ctx loc op env =
+    let symbol = Printf.sprintf "caml%s__mlir_empty" ctx.state.module_name in
+    if not (List.mem symbol ctx.state.declared_externs)
+    then define_static_block ctx.state ctx.builder loc ~symbol ~fields:0;
+    Value_map.add
+      (Operation.get_result op 0)
+      (static_value ctx.state ctx.builder loc symbol)
+      env
+end
+
 module Alloc_block_op : PATTERN = struct
   let op_name = "ocaml.alloc_block"
 
@@ -252,6 +265,7 @@ end
 let patterns : (module PATTERN) list =
   [ (module Module_block_op);
     (module Global_op);
+    (module Empty_block_op);
     (module Alloc_block_op);
     (module Block_get_op);
     (module Block_set_op);

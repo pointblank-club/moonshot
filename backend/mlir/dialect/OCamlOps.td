@@ -377,6 +377,17 @@ def GlobalOp : OCaml_Op<"global", [Pure]> {
   let assemblyFormat = "$symbol attr-dict `:` type($result)";
 }
 
+def EmptyBlockOp : OCaml_Op<"empty_block", [Pure]> {
+  let summary = "The statically allocated block of size zero";
+  let description = [{
+    Blocks of size zero, such as empty arrays and modules without runtime
+    components, cannot be allocated dynamically: like native code, the unit
+    shares one static block of tag 0.
+  }];
+  let results = (outs ValueType:$result);
+  let assemblyFormat = "attr-dict `:` type($result)";
+}
+
 def AllocBlockOp : OCaml_Op<"alloc_block"> {
   let summary = "Allocates an OCaml block with the given tag and fields";
   let arguments = (ins I64Attr:$tag, Variadic<Ocaml_Type>:$fields);

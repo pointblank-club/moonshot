@@ -413,6 +413,20 @@ module Constant_op = struct
     Omlir.Operation.get_result (create builder ~value ~result_type loc) 0
 end
 
+module Empty_block_op = struct
+  let create builder loc =
+    let ctx = Omlir.Builders.OpBuilder.get_context builder in
+    let attrs = [] in
+    let operands = [] in
+    let results = List.concat [[value_type ctx]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.empty_block" loc
+
+  let create_value builder loc =
+    Omlir.Operation.get_result (create builder loc) 0
+end
+
 module Entry_op = struct
   let create builder ~body loc =
     let attrs = [] in
