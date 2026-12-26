@@ -25,7 +25,8 @@ type st =
   { builder : OpBuilder.t;
     module_block : Operation.Block.t;
     created_externs : StringSet.t ref;
-    module_name : string
+    module_name : string;
+    tmc_arguments : Typedtree.expression list
   }
 
 let unsupported ~loc fmt = Ocaml_location.raise_errorf ~loc fmt
@@ -1183,6 +1184,115 @@ let evaluate_right_to_left ~trivial compile items =
 let compile_right_to_left compile exprs =
   evaluate_right_to_left ~trivial:is_trivial compile exprs
 
+type tmc_calls =
+  { has_calls : bool;
+    explicit : bool
+  }
+
+(* Native code evaluates last the argument of a constructor that holds a call in
+   tail position to a function marked [@tail_mod_cons] (see [Tmc]). Those
+   arguments, for the constructors in tail position of such functions. *)
+let tmc_arguments (structure : Typedtree.structure) =
+  let functions = ref [] in
+  let super = Tast_iterator.default_iterator in
+  let value_binding self (vb : Typedtree.value_binding) =
+    (match vb.vb_pat.pat_desc, vb.vb_expr.exp_desc with
+    | Tpat_var { id; _ }, Texp_function { params; body; _ }
+      when Builtin_attributes.select_attributes
+             ["tail_mod_cons", Return]
+             (vb.vb_attributes @ vb.vb_expr.exp_attributes)
+           <> [] ->
+      let arity =
+        match body with
+        | Tfunction_body _ -> List.length params
+        | Tfunction_cases _ -> List.length params + 1
+      in
+      functions := (id, (arity, body)) :: !functions
+    | _ -> ());
+    super.value_binding self vb
+  in
+  let iterator = { super with value_binding } in
+  iterator.structure iterator structure;
+  let arguments = ref [] in
+  let none = { has_calls = false; explicit = false } in
+  let join c1 c2 =
+    { has_calls = c1.has_calls || c2.has_calls;
+      explicit = c1.explicit || c2.explicit
+    }
+  in
+  let rec search (expr : Typedtree.expression) =
+    match expr.exp_desc with
+    | Texp_apply
+        ({ exp_desc = Texp_ident { path = Pident id; _ }; _ }, args, _, _, _)
+      -> (
+      let exact_application arity =
+        List.compare_length_with args arity = 0
+        && List.for_all
+             (function
+               | _, Typedtree.Arg _ -> true | _, Typedtree.Omitted _ -> false)
+             args
+      in
+      match
+        ( List.find_opt (fun (id', _) -> Ident.same id id') !functions,
+          Translattribute.get_tailcall_attribute expr )
+      with
+      | Some (_, (arity, _)), Default_tailcall when exact_application arity ->
+        { has_calls = true; explicit = false }
+      | Some (_, (arity, _)), Tailcall_expectation true
+        when exact_application arity ->
+        { has_calls = true; explicit = true }
+      | _ -> none)
+    | Texp_let (_, _, body)
+    | Texp_letmodule (_, _, _, _, body)
+    | Texp_letexception (_, body)
+    | Texp_open (_, body)
+    | Texp_exclave body
+    | Texp_sequence (_, _, body) ->
+      search body
+    | Texp_ifthenelse (_, then_expr, else_expr) ->
+      join (search then_expr) (Option.fold ~none ~some:search else_expr)
+    | Texp_match (_, _, cases, _) ->
+      search_all (List.map (fun (case : _ Typedtree.case) -> case.c_rhs) cases)
+    | Texp_try (_, cases) ->
+      search_all (List.map (fun (case : _ Typedtree.case) -> case.c_rhs) cases)
+    | Texp_construct (_, _, args, _) -> search_block args
+    | Texp_tuple (fields, _) -> search_block (List.map snd fields)
+    | _ -> none
+  and search_all exprs =
+    List.fold_left (fun acc expr -> join acc (search expr)) none exprs
+  and search_block args =
+    let calls = List.map (fun arg -> arg, search arg) args in
+    let candidates = List.filter (fun (_, c) -> c.has_calls) calls in
+    (match candidates, List.filter (fun (_, c) -> c.explicit) candidates with
+    | [(arg, _)], _ | _, [(arg, _)] -> arguments := arg :: !arguments
+    | _ -> ());
+    List.fold_left (fun acc (_, c) -> join acc c) none calls
+  in
+  List.iter
+    (fun (_, (_, (body : Typedtree.function_body))) ->
+      ignore
+        (match body with
+         | Tfunction_body expr -> search expr
+         | Tfunction_cases { fc_cases; _ } ->
+           search_all
+             (List.map (fun (case : _ Typedtree.case) -> case.c_rhs) fc_cases)
+          : tmc_calls))
+    !functions;
+  !arguments
+
+(* Evaluates the arguments of a constructor in native order. *)
+let compile_constructor_arguments st compile args =
+  match List.find_opt (fun arg -> List.memq arg st.tmc_arguments) args with
+  | None -> compile_right_to_left compile args
+  | Some tmc_arg ->
+    let others =
+      evaluate_right_to_left ~trivial:is_trivial
+        (fun arg -> if arg == tmc_arg then None else Some (compile arg))
+        args
+    in
+    let tmc_value = compile tmc_arg in
+    List.map (Option.value ~default:tmc_value) others
+
 (* The identifiers a function uses, in order of first use, and those it
    binds. *)
 let function_idents (fn : Typedtree.expression) =
@@ -1523,7 +1633,7 @@ and compile_expr_desc st (env : env) block (expr : Typedtree.expression) =
         | None -> create_unit builder loc b)
   | Texp_tuple (fields, _) ->
     create_alloc_block builder loc block 0
-      (compile_right_to_left compile (List.map snd fields))
+      (compile_constructor_arguments st compile (List.map snd fields))
   | Texp_construct (_, cd, args, _) ->
     compile_construct st env block expr cd args
   | Texp_variant (label, arg) -> (
@@ -1677,7 +1787,7 @@ and compile_construct st env block (expr : Typedtree.expression)
   let error_loc = expr.exp_loc in
   let result_type = map_type st expr.exp_env expr.exp_type in
   let compile_args () =
-    compile_right_to_left (compile_expr st env block) args
+    compile_constructor_arguments st (compile_expr st env block) args
   in
   match cd.cstr_tag, cd.cstr_repr, cd.cstr_inlined, args with
   | _, Variant_unboxed, _, [arg] | _, _, Some _, [arg] ->
@@ -2720,7 +2830,8 @@ let compile_from_typed ~module_name ~output_prefix ~ppf_dump
     { builder;
       module_block = block;
       created_externs = ref StringSet.empty;
-      module_name
+      module_name;
+      tmc_arguments = tmc_arguments impl.structure
     }
   in
   reset_function_tables ();

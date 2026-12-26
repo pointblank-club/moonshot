@@ -132,3 +132,25 @@ let%expect_test "data_execution" =
     65
     6
     |}]
+
+let%expect_test "tail_mod_cons constructor argument order" =
+  let t =
+    test_compile_and_run_stdlib ~name:"data_tmc_order"
+      ~code:
+        {|
+    let[@tail_mod_cons] rec map n f = function
+      | [] -> []
+      | x :: xs ->
+        (print_string "hd "; print_int n; print_newline (); f x)
+        :: (print_string "tl "; print_int n; print_newline ();
+            map (n + 1) f xs)
+    let () = ignore (map 0 succ [1; 2])
+    |}
+  in
+  verify_stdout t;
+  [%expect {|
+    hd 0
+    tl 0
+    hd 1
+    tl 1
+    |}]
