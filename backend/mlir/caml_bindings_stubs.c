@@ -16,9 +16,7 @@ CAMLprim value caml_mlirContextRegisterOCamlDialect(value v_ctx_ptr) {
 }
 
 /* The MLIR LLVM dialect cannot express the fork's OCaml calling conventions,
-   so the lowering emits GHC (10) and HiPE (11) in their place. Its tail calls
-   are only marked [tail], as a [musttail] call must match the caller's
-   prototype in every other convention: they are guaranteed here. */
+   so the lowering emits GHC (10) and HiPE (11) in their place. */
 enum { GHC_CC = 10, HIPE_CC = 11, OCAML_CC = 128, OCAML_C_CALL_CC = 129 };
 
 static unsigned remap_cc(unsigned cc) {
@@ -30,6 +28,18 @@ static unsigned remap_cc(unsigned cc) {
   default:
     return cc;
   }
+}
+
+/* The lowering marks its tail calls between OCaml functions [tail]: a
+   [musttail] call must match the caller's prototype in the GHC convention,
+   not in the OCaml one. Once the convention is OCaml, such a call, which the
+   lowering always follows with the return of its result, is guaranteed. */
+static void guarantee_tail_call(LLVMValueRef call) {
+  LLVMValueRef next = LLVMGetNextInstruction(call);
+  if (next == NULL || LLVMGetInstructionOpcode(next) != LLVMRet ||
+      LLVMGetNumOperands(next) != 1 || LLVMGetOperand(next, 0) != call)
+    caml_failwith("MLIR backend: tail call not followed by its return");
+  LLVMSetTailCallKind(call, LLVMTailCallKindMustTail);
 }
 
 CAMLprim value caml_mlir_remap_ocaml_calling_conventions(value v_module) {
@@ -46,7 +56,7 @@ CAMLprim value caml_mlir_remap_ocaml_calling_conventions(value v_module) {
           unsigned cc = LLVMGetInstructionCallConv(insn);
           LLVMSetInstructionCallConv(insn, remap_cc(cc));
           if (cc == GHC_CC && LLVMGetTailCallKind(insn) == LLVMTailCallKindTail)
-            LLVMSetTailCallKind(insn, LLVMTailCallKindMustTail);
+            guarantee_tail_call(insn);
         }
       }
     }
