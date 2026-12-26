@@ -1697,19 +1697,38 @@ and compile_expr_desc st (env : env) block (expr : Typedtree.expression) =
       create_block_set builder loc block record (field_offset lbl) value
     | _ -> unsupported ~loc:error_loc "unsupported record representation")
   | Texp_array (_, _, elements, _) -> (
-    let values = compile_right_to_left compile elements in
-    match array_element_kind expr.exp_env expr.exp_type, values with
-    | Float_array, _ ->
-      create_alloc_float_array builder loc block
-        (List.map
-           (fun v -> create_coerce builder loc block v (ocaml_float_type ctx))
-           values)
-    | Value_array, _ | Generic_array, [] ->
-      create_alloc_array builder loc block values
-    | Generic_array, _ :: _ ->
-      create_runtime_call st loc block "caml_make_array"
-        [create_alloc_array builder loc block values]
-        (result_type ()))
+    let length = List.length elements in
+    match array_element_kind expr.exp_env expr.exp_type with
+    | Value_array when length > Helpers.max_young_wosize ->
+      (* Filling the array as its elements are computed keeps one value live
+         across their allocations rather than all those already computed. *)
+      let array =
+        create_runtime_call st loc block "caml_make_vect"
+          [create_int builder loc block length; create_int builder loc block 0]
+          (result_type ())
+      in
+      List.iteri
+        (fun i element ->
+          let index = create_int builder loc block (length - 1 - i) in
+          ignore
+            (create_array_set builder loc block array index (compile element)
+              : Value.t))
+        (List.rev elements);
+      array
+    | kind -> (
+      let values = compile_right_to_left compile elements in
+      match kind, values with
+      | Float_array, _ ->
+        create_alloc_float_array builder loc block
+          (List.map
+             (fun v -> create_coerce builder loc block v (ocaml_float_type ctx))
+             values)
+      | Value_array, _ | Generic_array, [] ->
+        create_alloc_array builder loc block values
+      | Generic_array, _ :: _ ->
+        create_runtime_call st loc block "caml_make_array"
+          [create_alloc_array builder loc block values]
+          (result_type ())))
   | Texp_while { wh_cond; wh_body; _ } ->
     let cond_region, cond_block = single_block_region loc in
     create_yield builder loc cond_block (compile_expr st env cond_block wh_cond);
