@@ -1576,8 +1576,8 @@ and compile_expr_desc st (env : env) block (expr : Typedtree.expression) =
     with_block builder block (fun () ->
         Ocaml_ops.While_op.create_value builder ~cond_region ~body_region loc)
   | Texp_for { for_id; for_from; for_to; for_dir; for_body; _ } ->
-    let upper = compile for_to in
     let lower = compile for_from in
+    let upper = compile for_to in
     let direction = match for_dir with Upto -> "upto" | Downto -> "downto" in
     let body_region, body_block =
       single_block_region ~arg_types:[ocaml_int_type ctx] loc

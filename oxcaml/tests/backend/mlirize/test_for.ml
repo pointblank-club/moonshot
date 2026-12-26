@@ -27,9 +27,9 @@ let%expect_test "for_upto_ir" =
       } loc(#loc)
       ocaml.function @test("camlFor_upto_ir__test_5") : (!ocaml.unit) -> !ocaml.unit {
       ^bb0(%arg0: !ocaml.unit loc("for_upto_ir.ml":5:7)):
-        %0 = ocaml.constant 3 : !ocaml.int loc(#loc3)
-        %1 = ocaml.constant 0 : !ocaml.int loc(#loc4)
-        %2 = ocaml.for %1 to %0 dir "upto" : !ocaml.int, !ocaml.int -> !ocaml.unit {
+        %0 = ocaml.constant 0 : !ocaml.int loc(#loc3)
+        %1 = ocaml.constant 3 : !ocaml.int loc(#loc4)
+        %2 = ocaml.for %0 to %1 dir "upto" : !ocaml.int, !ocaml.int -> !ocaml.unit {
         ^bb0(%arg1: !ocaml.int loc("for_upto_ir.ml":5:7)):
           %3 = ocaml.extern_call @print_int(%arg1) : (!ocaml.int) -> !ocaml.unit loc(#loc5)
         } loc(#loc2)
@@ -40,8 +40,8 @@ let%expect_test "for_upto_ir" =
     } loc(#loc)
     #loc = loc(unknown)
     #loc1 = loc("for_upto_ir.ml":4:5)
-    #loc3 = loc("for_upto_ir.ml":5:20)
-    #loc4 = loc("for_upto_ir.ml":5:15)
+    #loc3 = loc("for_upto_ir.ml":5:15)
+    #loc4 = loc("for_upto_ir.ml":5:20)
     #loc5 = loc("for_upto_ir.ml":6:9)
     |}];
   verify_llvm t;
@@ -210,4 +210,19 @@ let%expect_test "for_update_ref" =
   verify_stdout t;
   [%expect {|
     15
+    |}]
+
+let%expect_test "for_bounds_evaluation_order" =
+  let t =
+    test_compile_and_run_stdlib ~name:"for_bounds_evaluation_order"
+      ~code:
+        {|
+    let bound n = print_int n; print_newline (); n
+    let () = for _ = bound 1 to bound 0 do () done
+  |}
+  in
+  verify_stdout t;
+  [%expect {|
+    1
+    0
     |}]
