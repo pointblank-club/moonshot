@@ -1117,6 +1117,38 @@ let bigarray_access_primitives =
         [""; "unsafe_"])
     [""; "float32_"]
 
+(* Accesses to several bytes of bigstrings, bytes and strings, which native code
+   inlines, through the runtime functions checking their bounds. *)
+let multibyte_access_primitives =
+  List.concat_map
+    (fun (container, runtime) ->
+      List.concat_map
+        (fun access ->
+          let runtime =
+            if
+              String.equal container "string"
+              && String.starts_with ~prefix:"set" access
+            then "bytes"
+            else runtime
+          in
+          List.map
+            (fun unsafe ->
+              ( Printf.sprintf "%%caml_%s_%s%s" container access unsafe,
+                Printf.sprintf "caml_%s_%s" runtime access ))
+            [""; "u"])
+        [ "geti8";
+          "get16";
+          "geti16";
+          "get32";
+          "getf32";
+          "get64";
+          "set8";
+          "set16";
+          "set32";
+          "setf32";
+          "set64" ])
+    ["bigstring", "ba_uint8"; "bytes", "bytes"; "string", "string"]
+
 (* Compile-time constants of [Pctconst]. *)
 let constant_primitives =
   [ "%word_size", 64;
@@ -2017,6 +2049,8 @@ and compile_primitive st env block (expr : Typedtree.expression) prim
       runtime (Option.get (boxed_integer_primitive name)) values
     | _, _ when List.mem_assoc name bigarray_access_primitives ->
       runtime (List.assoc name bigarray_access_primitives) values
+    | _, _ when List.mem_assoc name multibyte_access_primitives ->
+      runtime (List.assoc name multibyte_access_primitives) values
     | _, _ when String.starts_with ~prefix:"%caml_" name ->
       runtime (String.sub name 1 (String.length name - 1)) values
     | _, _ when String.starts_with ~prefix:"%" name ->

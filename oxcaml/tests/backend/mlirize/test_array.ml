@@ -2093,3 +2093,34 @@ let%expect_test "bigarray accesses" =
     4
     3.
     |}]
+
+let%expect_test "multibyte accesses to bigstrings, bytes and strings" =
+  let t =
+    test_compile_and_run_stdlib ~name:"array_multibyte_access"
+      ~code:
+        {|
+    open Bigarray
+    type bigstring = (char, int8_unsigned_elt, c_layout) Array1.t
+    external set16 : bigstring -> int -> int -> unit = "%caml_bigstring_set16"
+    external get16 : bigstring -> int -> int = "%caml_bigstring_get16"
+    external get32u : bigstring -> int -> int32 = "%caml_bigstring_get32u"
+    external set64u : bigstring -> int -> int64 -> unit
+      = "%caml_bigstring_set64u"
+    external bytes_get16u : bytes -> int -> int = "%caml_bytes_get16u"
+    let () =
+      let b = Array1.create char c_layout 16 in
+      Array1.fill b '\000';
+      set16 b 0 0x1234;
+      set64u b 8 0x0102030405060708L;
+      Printf.printf "%x %lx\n" (get16 b 0) (get32u b 8);
+      let s = Bytes.of_string "\001\002\003\004" in
+      Bytes.set_int16_le s 2 0x0506;
+      Printf.printf "%x %lx\n" (bytes_get16u s 0)
+        (String.get_int32_le (Bytes.to_string s) 0)
+    |}
+  in
+  verify_stdout t;
+  [%expect {|
+    1234 5060708
+    201 5060201
+    |}]
