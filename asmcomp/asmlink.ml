@@ -329,6 +329,37 @@ let call_linker ?dissector_args file_list_rev startup_file output_name =
     then Filename.temp_file (Filename.basename output_name) ".tmp"
     else output_name
   in
+  let lto_enabled =
+    match !Oxcaml_flags.opt_level with
+    | Set (O3 | O4) -> true
+    | Default | Set (Oclassic | O2) -> false
+  in
+  let files =
+    match lto_enabled, !Compiler_hooks.mlir_lto_link with
+    | true, Some lto_link when mode = Ccomp.Exe ->
+      let bc_of_obj f =
+        if Filename.check_suffix f Config.ext_obj
+        then
+          let bc = Filename.remove_extension f ^ ".bc" in
+          if Sys.file_exists bc then Some bc else None
+        else None
+      in
+      let bc_files, other_files =
+        List.partition_map
+          (fun f ->
+            match bc_of_obj f with
+            | Some bc -> Either.Left bc
+            | None -> Either.Right f)
+          files
+      in
+      if bc_files = []
+      then files
+      else
+        let lto_obj = output_name ^ ".lto" ^ Config.ext_obj in
+        lto_link bc_files lto_obj;
+        lto_obj :: other_files
+    | _ -> files
+  in
   let exitcode =
     Profile.record_call "link_object" (fun () ->
         Ccomp.call_linker mode link_output_name files c_lib)

@@ -139,3 +139,5 @@ let clear : type a. a pass -> unit =
   | Inlining_tree -> hooks.inlining_tree <- []
   | Check_allocations -> hooks.check_allocations <- []
   | Mlirize -> hooks.mlirize <- []
+
+let mlir_lto_link : (string list -> string -> unit) option ref = ref None

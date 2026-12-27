@@ -117,20 +117,26 @@ let lower_module ~module_name ocaml_mod =
   escape_symbols std_mod;
   std_mod
 
+let lto_enabled () =
+  match !Oxcaml_flags.opt_level with
+  | Set (O3 | O4) -> true
+  | Default | Set (Oclassic | O2) -> false
+
 let llvm_opt_settings () =
   let open Omlir_bindings.Llvmir_extra in
   match !Oxcaml_flags.opt_level with
-  | Set Oclassic -> "default<O1>", LLVMCodeGenLevelLess
-  | Default | Set O2 -> "default<O2>", LLVMCodeGenLevelDefault
-  | Set (O3 | O4) -> "default<O3>", LLVMCodeGenLevelAggressive
+  | Set Oclassic -> "default<O1>", LLVMCodeGenLevelLess, None
+  | Default | Set O2 -> "default<O2>", LLVMCodeGenLevelDefault, None
+  | Set (O3 | O4) -> "default<O3>", LLVMCodeGenLevelAggressive, Some 450
 
 (* Same pipeline as the OxCaml LLVM backend: optimise first, then make every
    safepoint explicit so that the fork's AsmPrinter emits the frametable
    ([caml<Module>__frametable], named after the module identifier). *)
-let optimise_and_rewrite_statepoints llvm_mod tm pass_pipeline =
-  Caml_bindings.run_llvm_passes llvm_mod tm pass_pipeline;
+let optimise_and_rewrite_statepoints llvm_mod tm pass_pipeline
+    ~inline_threshold =
+  Caml_bindings.run_llvm_passes llvm_mod tm pass_pipeline inline_threshold;
   Caml_bindings.extract_gc_results_early llvm_mod;
-  Caml_bindings.run_llvm_passes llvm_mod tm "rewrite-statepoints-for-gc"
+  Caml_bindings.run_llvm_passes llvm_mod tm "rewrite-statepoints-for-gc" None
 
 let emit_object ~module_name ~output_prefix std_mod =
   let open Target.Llvmir in
@@ -144,7 +150,7 @@ let emit_object ~module_name ~output_prefix std_mod =
     ~source_filename:(Filename.basename output_prefix ^ ".ml");
   let triple = Llvm.get_default_target_triple () in
   Llvm.Module.set_target llvm_mod triple;
-  let pass_pipeline, codegen_opt_level = llvm_opt_settings () in
+  let pass_pipeline, codegen_opt_level, inline_threshold = llvm_opt_settings () in
   let tm =
     Llvm.create_target_machine
       (Llvm.get_target_from_triple triple)
@@ -153,6 +159,48 @@ let emit_object ~module_name ~output_prefix std_mod =
   Llvm.Module.set_data_layout_from_target_machine llvm_mod tm;
   Llvm.Module.print_to_file llvm_mod (output_prefix ^ ".ll");
   Caml_bindings.write_bitcode_to_file llvm_mod.raw (output_prefix ^ ".bc");
-  optimise_and_rewrite_statepoints llvm_mod.raw tm pass_pipeline;
-  Llvm.target_machine_emit_to_file tm llvm_mod.raw (output_prefix ^ ".o")
-    LLVMObjectFile
+  if not (lto_enabled ())
+  then (
+    optimise_and_rewrite_statepoints llvm_mod.raw tm pass_pipeline
+      ~inline_threshold;
+    Llvm.target_machine_emit_to_file tm llvm_mod.raw (output_prefix ^ ".o")
+      LLVMObjectFile)
+
+let link_bitcode bc_files output_obj =
+  match bc_files with
+  | [] -> ()
+  | first :: rest ->
+    let open Target.Llvmir in
+    let ident_of_path path =
+      Filename.basename path |> Filename.remove_extension
+      |> String.capitalize_ascii |> escape_symbol
+    in
+    Llvm.initialize_native_target ();
+    let llvm_ctx = Llvm.Context.create () in
+    let merged = Caml_bindings.load_bitcode llvm_ctx.raw first in
+    let first_ident = ident_of_path first in
+    Llvm.Module.set_identifier_and_source_file_name
+      { Llvm.Module.raw = merged }
+      ~ident:first_ident ~source_filename:(Filename.basename first);
+    let secondary_idents =
+      List.map
+        (fun path ->
+          let src = Caml_bindings.load_bitcode llvm_ctx.raw path in
+          Caml_bindings.link_modules merged src;
+          ident_of_path path)
+        rest
+    in
+    let triple = Llvm.get_default_target_triple () in
+    let pass_pipeline, codegen_opt_level, inline_threshold =
+      llvm_opt_settings ()
+    in
+    let tm =
+      Llvm.create_target_machine
+        (Llvm.get_target_from_triple triple)
+        triple "generic" "" codegen_opt_level LLVMRelocPIC LLVMCodeModelDefault
+    in
+    optimise_and_rewrite_statepoints merged tm pass_pipeline ~inline_threshold;
+    List.iter
+      (fun ident -> Caml_bindings.add_empty_frametable merged ident)
+      secondary_idents;
+    Llvm.target_machine_emit_to_file tm merged output_obj LLVMObjectFile
