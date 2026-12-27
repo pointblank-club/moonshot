@@ -738,21 +738,36 @@ let array_get st loc block ~safe kind array index result_type =
       create_float_array_get builder loc block
         (create_coerce builder loc block array (ocaml_float_array_type ctx))
         index
-    | Value_array | Generic_array ->
+    | Value_array ->
       create_array_get builder loc block
         (create_coerce builder loc block array (ocaml_array_type ctx))
         index result_type
+    | Generic_array ->
+      let is_float =
+        create_cmp builder loc block "eq"
+          (create_get_tag builder loc block array)
+          (create_int builder loc block Obj.double_array_tag)
+      in
+      create_if builder loc block ~cond:is_float ~result_type
+        ~then_:(fun b ->
+          create_coerce builder loc b
+            (create_float_array_get builder loc b
+               (create_coerce builder loc b array (ocaml_float_array_type ctx))
+               index)
+            result_type)
+        ~else_:(fun b ->
+          create_array_get builder loc b
+            (create_coerce builder loc b array (ocaml_array_type ctx))
+            index result_type)
   in
   let runtime symbol block =
     create_runtime_call st loc block symbol [array; index] result_type
   in
-  match kind, safe with
-  | Generic_array, true -> runtime "caml_array_get" block
-  | Generic_array, false -> runtime "caml_array_unsafe_get" block
-  | (Float_array | Value_array), false -> inline block
-  | (Float_array | Value_array), true ->
+  if safe
+  then
     bounds_checked st loc block kind array index ~result_type ~inline
       ~checked:(runtime "caml_array_get")
+  else inline block
 
 let array_set st loc block ~safe kind array index value =
   let builder = st.builder in
@@ -764,23 +779,38 @@ let array_set st loc block ~safe kind array index value =
         (create_coerce builder loc block array (ocaml_float_array_type ctx))
         index
         (create_coerce builder loc block value (ocaml_float_type ctx))
-    | Value_array | Generic_array ->
+    | Value_array ->
       create_array_set builder loc block
         (create_coerce builder loc block array (ocaml_array_type ctx))
         index value
+    | Generic_array ->
+      let is_float =
+        create_cmp builder loc block "eq"
+          (create_get_tag builder loc block array)
+          (create_int builder loc block Obj.double_array_tag)
+      in
+      create_if builder loc block ~cond:is_float
+        ~result_type:(ocaml_unit_type ctx)
+        ~then_:(fun b ->
+          create_float_array_set builder loc b
+            (create_coerce builder loc b array (ocaml_float_array_type ctx))
+            index
+            (create_coerce builder loc b value (ocaml_float_type ctx)))
+        ~else_:(fun b ->
+          create_array_set builder loc b
+            (create_coerce builder loc b array (ocaml_array_type ctx))
+            index value)
   in
   let runtime symbol block =
     create_runtime_call st loc block symbol [array; index; value]
       (ocaml_unit_type ctx)
   in
-  match kind, safe with
-  | Generic_array, true -> runtime "caml_array_set" block
-  | Generic_array, false -> runtime "caml_array_unsafe_set" block
-  | (Float_array | Value_array), false -> inline block
-  | (Float_array | Value_array), true ->
+  if safe
+  then
     bounds_checked st loc block kind array index
       ~result_type:(ocaml_unit_type ctx) ~inline
       ~checked:(runtime "caml_array_set")
+  else inline block
 
 (* Lazy values *)
 
