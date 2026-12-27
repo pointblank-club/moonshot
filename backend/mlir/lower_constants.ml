@@ -1,42 +1,25 @@
 open Omlir
 open Helpers
+module BuiltinAttributes = Bindings.BuiltinAttributes
+
+let tag_int n = Int64.logor (Int64.shift_left n 1) 1L
+
+let dense_elements (attr : Attribute.t) element =
+  List.init (BuiltinAttributes.mlirDenseArrayGetNumElements attr.raw) element
 
 module Constant_op : PATTERN = struct
   let op_name = "ocaml.constant"
 
-  let lower_boxed_constant state builder loc global_bytes =
-    let ctx = OpBuilder.get_context builder in
-    let saved_block = OpBuilder.get_insertion_block builder in
-    state.const_index <- state.const_index + 1;
-    let global_name =
-      Printf.sprintf "caml%s.%d" state.module_name state.const_index
-    in
-    let len = String.length global_bytes in
-    let global_type =
-      Type.parse ctx (Printf.sprintf "!llvm.array<%d x i8>" len)
-    in
-    let linkage = Attribute.parse ctx "#llvm.linkage<external>" in
-    let addr_space = Attribute.parse ctx "0 : i32" in
-    let visibility_ = Attribute.parse ctx "0 : i64" in
-    let value = OpBuilder.get_string_attr builder global_bytes in
-    let constant = OpBuilder.get_unit_attr builder in
-    let initializer_ = Operation.Region.create () in
-    OpBuilder.set_insertion_point_to_end builder state.mod_block;
-    ignore
-      (Llvm_ops.Global_op.create builder ~global_type ~constant
-         ~sym_name:global_name ~linkage ~value ~addr_space ~visibility_
-         ~initializer_ loc
-        : Operation.t);
-    Option.iter (OpBuilder.set_insertion_point_to_end builder) saved_block;
-    let addr =
-      Llvm_ops.Address_of_op.create_value builder ~global_name
-        ~result_type:(llvm_ptr_type ctx) loc
-    in
-    llvm_gep_const builder loc ~elem_type:(Type.i8 ctx) ~base:addr ~index:8
-
   let lower ctx loc op env =
     let state = ctx.state in
     let builder = ctx.builder in
+    let static_words ~tag words =
+      let buf = Buffer.create (8 * (List.length words + 1)) in
+      encode_le64 buf (create_boxed_header ~tag ~data_words:(List.length words));
+      List.iter (encode_le64 buf) words;
+      static_block_value builder loc
+        (define_static_block state builder loc (Buffer.contents buf))
+    in
     let mlir_ctx = OpBuilder.get_context builder in
     let res = Operation.get_result op 0 in
     let ty = Value.get_type res in
@@ -50,29 +33,25 @@ module Constant_op : PATTERN = struct
         let raw =
           if Attribute.is_unit attr then 0L else Attribute.get_int64_value attr
         in
-        let tagged = Int64.logor (Int64.shift_left raw 1) 1L in
-        llvm_i64_const builder loc tagged
+        llvm_i64_const builder loc (tag_int raw)
       else if Type.equal ty (Ocaml_ops.string_type mlir_ctx)
-      then (
-        let s = Attribute.get_string_value attr in
-        let data_words = (String.length s + 1 + 7) / 8 in
-        let padding = (data_words * 8) - 1 - String.length s in
-        let buf = Buffer.create (8 + (data_words * 8)) in
-        encode_le64 buf (create_boxed_header ~tag:252 ~data_words);
-        Buffer.add_string buf s;
-        for _ = 1 to padding do
-          Buffer.add_char buf '\000'
-        done;
-        Buffer.add_char buf (Char.chr padding);
-        lower_boxed_constant state builder loc (Buffer.contents buf))
+      then static_string state builder loc (Attribute.get_string_value attr)
       else if Type.equal ty (Ocaml_ops.float_type mlir_ctx)
-      then (
-        let f = Attribute.get_float_value attr in
-        let bits = Int64.bits_of_float f in
-        let buf = Buffer.create 16 in
-        encode_le64 buf (create_boxed_header ~tag:253 ~data_words:1);
-        encode_le64 buf bits;
-        lower_boxed_constant state builder loc (Buffer.contents buf))
+      then
+        static_words ~tag:Obj.double_tag
+          [Int64.bits_of_float (Attribute.get_float_value attr)]
+      else if BuiltinAttributes.mlirAttributeIsADenseF64Array attr.raw
+      then
+        static_words ~tag:Obj.double_array_tag
+          (dense_elements attr (fun i ->
+               Int64.bits_of_float
+                 (BuiltinAttributes.mlirDenseF64ArrayGetElement attr.raw i)))
+      else if BuiltinAttributes.mlirAttributeIsADenseI64Array attr.raw
+      then
+        static_words ~tag:0
+          (dense_elements attr (fun i ->
+               tag_int
+                 (BuiltinAttributes.mlirDenseI64ArrayGetElement attr.raw i)))
       else failwith "Unsupported constant type in pure-OCaml lowering"
     in
     Value_map.add res llvm_val env

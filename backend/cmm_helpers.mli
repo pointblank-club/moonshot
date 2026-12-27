@@ -450,6 +450,14 @@ val opaque : expression -> Debuginfo.t -> expression
     functions. *)
 val machtype_identifier : machtype -> string
 
+(** Get the symbol of the generic application function for the given arity, and
+    ensure its presence in the set of defined symbols. *)
+val apply_function_sym :
+  Extended_machtype.t list ->
+  Extended_machtype.t ->
+  Cmx_format.alloc_mode ->
+  Cmm.symbol
+
 (** Get the symbol for the generic currying or tuplifying wrapper with [n]
     arguments, and ensure its presence in the set of defined symbols. *)
 val curry_function_sym :

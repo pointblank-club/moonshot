@@ -38,9 +38,24 @@ module Binop_op : PATTERN = struct
     in
     Llvm_ops.Add_op.create_value builder ~lhs:mul ~rhs:one ~result_type:i64 loc
 
-  let lower_div builder loc lhs rhs =
+  (* Native semantics: [Division_by_zero] for a zero divisor. Untagged operands
+     fit in 63 bits, so [min_int / -1] cannot overflow. *)
+  let lower_divmod state builder loc ~div lhs rhs =
+    let mlir_ctx = OpBuilder.get_context builder in
     let i64 = i64_ty builder in
     let one = llvm_i64_const builder loc 1L in
+    let is_zero =
+      Llvm_ops.Icmp_op.create_value builder
+        ~predicate:(OpBuilder.get_i64_integer_attr builder 0L)
+        ~lhs:rhs ~rhs:one ~result_type:(Type.i1 mlir_ctx) loc
+    in
+    let zero_block = append_block builder loc in
+    let divide_block = append_block builder loc in
+    create_llvm_cond_br builder loc ~cond:is_zero ~true_dest:zero_block
+      ~true_operands:[] ~false_dest:divide_block ~false_operands:[];
+    OpBuilder.set_insertion_point_to_end builder zero_block;
+    raise_predef_exn state builder loc "Division_by_zero";
+    OpBuilder.set_insertion_point_to_end builder divide_block;
     let lhs_u =
       Llvm_ops.Ashr_op.create_value builder ~lhs ~rhs:one ~result_type:i64 loc
     in
@@ -48,12 +63,17 @@ module Binop_op : PATTERN = struct
       Llvm_ops.Ashr_op.create_value builder ~lhs:rhs ~rhs:one ~result_type:i64
         loc
     in
-    let div =
-      Llvm_ops.Sdiv_op.create_value builder ~lhs:lhs_u ~rhs:rhs_u
-        ~result_type:i64 loc
+    let res =
+      if div
+      then
+        Llvm_ops.Sdiv_op.create_value builder ~lhs:lhs_u ~rhs:rhs_u
+          ~result_type:i64 loc
+      else
+        Llvm_ops.Srem_op.create_value builder ~lhs:lhs_u ~rhs:rhs_u
+          ~result_type:i64 loc
     in
     let shifted =
-      Llvm_ops.Shl_op.create_value builder ~lhs:div ~rhs:one ~result_type:i64
+      Llvm_ops.Shl_op.create_value builder ~lhs:res ~rhs:one ~result_type:i64
         loc
     in
     Llvm_ops.Add_op.create_value builder ~lhs:shifted ~rhs:one ~result_type:i64
@@ -116,12 +136,14 @@ module Binop_op : PATTERN = struct
     lower_shift_right (fun builder ~lhs ~rhs ~result_type loc ->
         Llvm_ops.Ashr_op.create_value builder ~lhs ~rhs ~result_type loc)
 
-  let lower_int_binop builder loc (kind : Ocaml_ops.Bin_op_kind.t) lhs rhs =
+  let lower_int_binop state builder loc (kind : Ocaml_ops.Bin_op_kind.t) lhs rhs
+      =
     match kind with
     | Add -> lower_add builder loc lhs rhs
     | Sub -> lower_sub builder loc lhs rhs
     | Mul -> lower_mul builder loc lhs rhs
-    | Div -> lower_div builder loc lhs rhs
+    | Div -> lower_divmod state builder loc ~div:true lhs rhs
+    | Mod -> lower_divmod state builder loc ~div:false lhs rhs
     | Land -> lower_land builder loc lhs rhs
     | Lor -> lower_lor builder loc lhs rhs
     | Lxor -> lower_lxor builder loc lhs rhs
@@ -146,9 +168,8 @@ module Binop_op : PATTERN = struct
     let rhs = unbox_if_ptr builder loc (Value_map.find orig_rhs env) in
     let res =
       if is_float
-      then (
+      then
         let f64 = Type.f64 mlir_ctx in
-        let i64 = Type.i64 mlir_ctx in
         let fm = llvm_fastmath_none mlir_ctx in
         let computed =
           match kind with
@@ -166,14 +187,8 @@ module Binop_op : PATTERN = struct
               ~result_type:f64 loc
           | _ -> failwith "Unsupported float binop"
         in
-        ensure_copy_double state builder loc;
-        let boxed =
-          create_llvm_call builder loc ~callee:"caml_copy_double"
-            ~args:[computed] ~result_type:i64 ()
-        in
-        Llvm_ops.Int_to_ptr_op.create_value builder ~arg:boxed
-          ~result_type:(llvm_ptr_type mlir_ctx) loc)
-      else lower_int_binop builder loc kind lhs rhs
+        box_float state builder loc computed
+      else lower_int_binop state builder loc kind lhs rhs
     in
     Value_map.add (Operation.get_result op 0) res env
 end

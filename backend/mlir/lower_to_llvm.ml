@@ -16,8 +16,11 @@ let pattern_table :
     [ Lower_constants.patterns;
       Lower_arith.patterns;
       Lower_blocks.patterns;
+      Lower_data.patterns;
       Lower_calls.patterns;
-      Lower_control_flow.patterns ];
+      Lower_closures.patterns;
+      Lower_control_flow.patterns;
+      Lower_exceptions.patterns ];
   tbl
 
 let apply_pattern ctx env op =
@@ -34,6 +37,68 @@ let lower_region ctx env region =
     (fun acc block -> lower_block ctx acc block)
     env region
 
+let quote_mlir_string s =
+  let buf = Buffer.create (String.length s + 2) in
+  Buffer.add_char buf '"';
+  String.iter
+    (function
+      | ('"' | '\\') as c ->
+        Buffer.add_char buf '\\';
+        Buffer.add_char buf c
+      | '\t' -> Buffer.add_string buf "\\t"
+      | c -> Buffer.add_char buf c)
+    s;
+  Buffer.add_char buf '"';
+  Buffer.contents buf
+
+let set_module_asm std_mod lines =
+  if lines <> []
+  then
+    let op = BuiltinOps.ModuleOp.get_operation std_mod in
+    let attr =
+      Attribute.parse (Operation.get_context op)
+        ("[" ^ String.concat ", " (List.map quote_mlir_string lines) ^ "]")
+    in
+    let name = StringRef.of_string "llvm.module_asm" in
+    Bindings.Ir.mlirOperationSetAttributeByName op.raw name.raw attr.raw
+
+(* Symbols are written like native code writes them in assembly (see
+   [Asm_symbol.escape]): characters other than letters, digits, [_] and [.]
+   become [$xx]. *)
+let escape_symbol name =
+  let b = Buffer.create (String.length name) in
+  String.iter
+    (function
+      | ('A' .. 'Z' | 'a' .. 'z' | '0' .. '9' | '_' | '.') as c ->
+        Buffer.add_char b c
+      | c -> Printf.bprintf b "$%02x" (Char.code c))
+    name;
+  Buffer.contents b
+
+let escape_symbols std_mod =
+  let mod_op = BuiltinOps.ModuleOp.get_operation std_mod in
+  let ctx = Operation.get_context mod_op in
+  let sym_name = StringRef.of_string "sym_name" in
+  Operation.Region.get_first_block (Operation.get_first_region mod_op)
+  |> Operation.Block.iter_ops (fun op ->
+      match Operation.get_attr op "sym_name" with
+      | Some attr when Attribute.is_string attr ->
+        let name = Attribute.get_string_value attr in
+        let escaped = escape_symbol name in
+        if not (String.equal name escaped)
+        then (
+          let old_ref = StringRef.of_string name in
+          let new_ref = StringRef.of_string escaped in
+          ignore
+            (Bindings.Ir.mlirSymbolTableReplaceAllSymbolUses old_ref.raw
+               new_ref.raw mod_op.raw
+              : Bindings.Support.mlir_logical_result);
+          Bindings.Ir.mlirOperationSetAttributeByName op.raw sym_name.raw
+            (Attribute.get_string ctx escaped).raw;
+          (* The C strings must outlive the calls. *)
+          ignore (Sys.opaque_identity (old_ref, new_ref, sym_name)))
+      | _ -> ())
+
 let lower_module ~module_name ocaml_mod =
   let mlir_ctx = Operation.get_context ocaml_mod in
   let builder = OpBuilder.create mlir_ctx in
@@ -48,4 +113,38 @@ let lower_module ~module_name ocaml_mod =
   collect_module_metadata state ocaml_mod;
   let ctx = { state; builder; lower_region } in
   ignore (apply_pattern ctx Value_map.empty ocaml_mod : Value.t Value_map.t);
+  set_module_asm std_mod (List.rev state.module_asm |> List.concat_map snd);
+  escape_symbols std_mod;
   std_mod
+
+(* Same pipeline as the OxCaml LLVM backend: optimise first, then make every
+   safepoint explicit so that the fork's AsmPrinter emits the frametable
+   ([caml<Module>__frametable], named after the module identifier). *)
+let optimise_and_rewrite_statepoints llvm_mod tm =
+  Caml_bindings.run_llvm_passes llvm_mod tm "default<O2>";
+  Caml_bindings.extract_gc_results_early llvm_mod;
+  Caml_bindings.run_llvm_passes llvm_mod tm "rewrite-statepoints-for-gc"
+
+let emit_object ~module_name ~output_prefix std_mod =
+  let open Target.Llvmir in
+  Llvm.initialize_native_target ();
+  let llvm_ctx = Llvm.Context.create () in
+  let llvm_mod = Llvm.Module.create_from_mlir_module std_mod llvm_ctx in
+  Caml_bindings.remap_ocaml_calling_conventions llvm_mod.raw;
+  Llvm.Module.add_ident_metadata llvm_mod llvm_ctx "OCaml MLIR dialect unknown";
+  Llvm.Module.set_identifier_and_source_file_name llvm_mod
+    ~ident:(escape_symbol module_name)
+    ~source_filename:(Filename.basename output_prefix ^ ".ml");
+  let triple = Llvm.get_default_target_triple () in
+  Llvm.Module.set_target llvm_mod triple;
+  let tm =
+    Llvm.create_target_machine
+      (Llvm.get_target_from_triple triple)
+      triple "generic" "" LLVMCodeGenLevelDefault LLVMRelocPIC
+      LLVMCodeModelDefault
+  in
+  Llvm.Module.set_data_layout_from_target_machine llvm_mod tm;
+  Llvm.Module.print_to_file llvm_mod (output_prefix ^ ".ll");
+  optimise_and_rewrite_statepoints llvm_mod.raw tm;
+  Llvm.target_machine_emit_to_file tm llvm_mod.raw (output_prefix ^ ".o")
+    LLVMObjectFile

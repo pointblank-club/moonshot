@@ -793,8 +793,11 @@
   lower_constants
   lower_arith
   lower_blocks
+  lower_data
   lower_calls
+  lower_closures
   lower_control_flow
+  lower_exceptions
   lower_to_llvm
   mlirize
   mlir
@@ -829,8 +832,11 @@
   lower_constants
   lower_arith
   lower_blocks
+  lower_data
   lower_calls
+  lower_closures
   lower_control_flow
+  lower_exceptions
   lower_to_llvm
   mlirize
   mlir
@@ -862,8 +868,11 @@
   lower_constants
   lower_arith
   lower_blocks
+  lower_data
   lower_calls
+  lower_closures
   lower_control_flow
+  lower_exceptions
   lower_to_llvm
   mlirize
   mlir

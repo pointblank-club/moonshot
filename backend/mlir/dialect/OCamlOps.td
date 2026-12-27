@@ -114,6 +114,71 @@ def CallOp : OCaml_Op<"call"> {
       "(`[` $module_name^ `]`)? $function_name `(` $mangled_name `)` `(` $args `)` attr-dict `:` functional-type($args, results)";
 }
 
+def ClosuresOp : OCaml_Op<"closures"> {
+  let summary = "Allocates a set of closures sharing one environment";
+  let description = [{
+    Allocates one heap block with `Closure_tag` holding a slot per function
+    of `functions` (mangled names of `ocaml.function`s whose last parameter
+    is the closure), followed by the captured `env` values. The layout is the
+    native one: a slot is `code, closinfo` for arity 1 and
+    `caml_curryN, closinfo, code` otherwise, slots after the first are
+    preceded by an `Infix_tag` header. Each result points at its slot.
+  }];
+  let arguments = (ins StrArrayAttr:$functions,
+                       Variadic<Ocaml_Type>:$env);
+  let results = (outs Variadic<ClosureType>:$closures);
+  let assemblyFormat =
+      "$functions `(` $env `)` attr-dict `:` functional-type($env, results)";
+}
+
+def StaticClosureOp : OCaml_Op<"static_closure"> {
+  let summary = "A statically allocated closure for a closed function";
+  let description = [{
+    Emits the closure of `function` (the mangled name of an `ocaml.function`
+    that takes no closure parameter) as static data labelled `symbol`.
+  }];
+  let arguments = (ins StrAttr:$symbol, StrAttr:$function);
+  let assemblyFormat = "$symbol `=` $function attr-dict";
+}
+
+def ClosureSymbolOp : OCaml_Op<"closure_symbol", [Pure]> {
+  let summary = "The address of a statically allocated closure";
+  let arguments = (ins StrAttr:$symbol);
+  let results = (outs ClosureType:$result);
+  let assemblyFormat = "$symbol attr-dict `:` type($result)";
+}
+
+def ClosureFieldOp : OCaml_Op<"closure_field", [Pure]> {
+  let summary = "Reads a captured value, by word index from the closure slot";
+  let arguments = (ins ClosureType:$closure, I64Attr:$index);
+  let results = (outs Ocaml_Type:$result);
+  let assemblyFormat =
+      "$closure `[` $index `]` attr-dict `:` type($closure) `->` "
+      "type($result)";
+}
+
+def ClosureOffsetOp : OCaml_Op<"closure_offset", [Pure]> {
+  let summary = "Moves from one closure slot to a sibling slot, in words";
+  let arguments = (ins ClosureType:$closure, I64Attr:$offset);
+  let results = (outs ClosureType:$result);
+  let assemblyFormat =
+      "$closure `[` $offset `]` attr-dict `:` type($closure) `->` "
+      "type($result)";
+}
+
+def ApplyOp : OCaml_Op<"apply"> {
+  let summary = "Applies a closure of unknown arity to arguments";
+  let description = [{
+    Generic application with native semantics: partial application and
+    over-application are resolved at run time by `caml_applyN`.
+  }];
+  let arguments = (ins ClosureType:$callee, Variadic<Ocaml_Type>:$args);
+  let results = (outs Ocaml_Type:$result);
+  let assemblyFormat =
+      "$callee `(` $args `)` attr-dict `:` type($callee) `,` "
+      "functional-type($args, results)";
+}
+
 def BinOpKind : I64EnumAttr<"BinOpKind", "OCaml binary operator", [
   I64EnumAttrCase<"Add", 0, "+">,
   I64EnumAttrCase<"Sub", 1, "-">,
@@ -124,7 +189,8 @@ def BinOpKind : I64EnumAttr<"BinOpKind", "OCaml binary operator", [
   I64EnumAttrCase<"Lxor", 6, "lxor">,
   I64EnumAttrCase<"Lsl", 7, "lsl">,
   I64EnumAttrCase<"Lsr", 8, "lsr">,
-  I64EnumAttrCase<"Asr", 9, "asr">
+  I64EnumAttrCase<"Asr", 9, "asr">,
+  I64EnumAttrCase<"Mod", 10, "mod">
 ]>;
 
 def BinOp : OCaml_Op<"binop"> {
@@ -286,5 +352,120 @@ def WhileOp : OCaml_Op<"while", [NoTerminator]> {
   let assemblyFormat =
       "attr-dict `:` type($result) `cond` $cond_region `do` $body_region";
   let hasVerifier = 1;
+}
+
+def ModuleBlockOp : OCaml_Op<"module_block"> {
+  let summary = "Defines the static module block of the compilation unit";
+  let description = [{
+    Defines `symbol` as a statically allocated block of `fields` fields,
+    holding the unit's runtime components at the positions native ocamlopt
+    gives them, and `private_symbol` as a block of `private_fields` fields
+    for the structure-level values that are not exported. Both blocks start
+    out filled with `()` and are registered as GC roots of the unit.
+  }];
+  let arguments = (ins StrAttr:$symbol, I64Attr:$fields,
+                       StrAttr:$private_symbol, I64Attr:$private_fields);
+  let assemblyFormat =
+      "$symbol `(` $fields `)` `,` $private_symbol `(` $private_fields `)` "
+      "attr-dict";
+}
+
+def GlobalOp : OCaml_Op<"global", [Pure]> {
+  let summary = "A statically allocated OCaml value, referenced by symbol";
+  let arguments = (ins StrAttr:$symbol);
+  let results = (outs ValueType:$result);
+  let assemblyFormat = "$symbol attr-dict `:` type($result)";
+}
+
+def EmptyBlockOp : OCaml_Op<"empty_block", [Pure]> {
+  let summary = "The statically allocated block of size zero";
+  let description = [{
+    Blocks of size zero, such as empty arrays and modules without runtime
+    components, cannot be allocated dynamically: like native code, the unit
+    shares one static block of tag 0.
+  }];
+  let results = (outs ValueType:$result);
+  let assemblyFormat = "attr-dict `:` type($result)";
+}
+
+def AllocBlockOp : OCaml_Op<"alloc_block"> {
+  let summary = "Allocates an OCaml block with the given tag and fields";
+  let arguments = (ins I64Attr:$tag, Variadic<Ocaml_Type>:$fields);
+  let results = (outs ValueType:$result);
+  let assemblyFormat =
+      "$tag `(` $fields `)` attr-dict `:` functional-type($fields, results)";
+}
+
+def BlockGetOp : OCaml_Op<"block_get"> {
+  let summary = "Reads a field of an OCaml block";
+  let arguments = (ins Ocaml_Type:$block, I64Attr:$index);
+  let results = (outs Ocaml_Type:$result);
+  let assemblyFormat =
+      "$block `[` $index `]` attr-dict `:` type($block) `->` type($result)";
+}
+
+def BlockSetOp : OCaml_Op<"block_set"> {
+  let summary = "Writes a field of an OCaml block";
+  let description = [{
+    Stores `value` into field `index` of `block` through the runtime's write
+    barrier: `caml_initialize` when `initialize` is set (first write of a
+    field that holds no value yet), `caml_modify` otherwise.
+  }];
+  let arguments = (ins Ocaml_Type:$block, I64Attr:$index, Ocaml_Type:$value,
+                       UnitAttr:$initialize);
+  let results = (outs UnitType:$result);
+  let assemblyFormat =
+      "$block `[` $index `]` `=` $value attr-dict `:` type($block) `,` "
+      "type($value) `->` type($result)";
+}
+
+def IsIntOp : OCaml_Op<"is_int", [Pure]> {
+  let summary = "Tests whether an OCaml value is an immediate";
+  let arguments = (ins ValueType:$value);
+  let results = (outs BoolType:$result);
+  let assemblyFormat = "$value attr-dict `:` type($value) `->` type($result)";
+}
+
+def GetTagOp : OCaml_Op<"get_tag"> {
+  let summary = "Reads the tag of an OCaml block as a tagged int";
+  let arguments = (ins ValueType:$value);
+  let results = (outs IntType:$result);
+  let assemblyFormat = "$value attr-dict `:` type($value) `->` type($result)";
+}
+
+def CoerceOp : OCaml_Op<"coerce", [Pure]> {
+  let summary = "Reinterprets an OCaml value at another OCaml type";
+  let description = [{
+    Changes the static type of a value without changing its machine
+    representation, e.g. between `!ocaml.value` and a concrete type.
+  }];
+  let arguments = (ins Ocaml_Type:$value);
+  let results = (outs Ocaml_Type:$result);
+  let assemblyFormat = "$value attr-dict `:` type($value) `->` type($result)";
+}
+def TryOp : OCaml_Op<"try", [NoTerminator]> {
+  let summary = "An OCaml try-with expression";
+  let description = [{
+    Runs `body_region`; if it raises, runs `handler_region` with the
+    exception value (an `!ocaml.value`) as its single block argument. Both
+    regions are single-block and end with ocaml.yield.
+  }];
+  let results = (outs AnyType:$result);
+  let regions = (region SizedRegion<1>:$body_region,
+                        SizedRegion<1>:$handler_region);
+  let assemblyFormat =
+      "attr-dict `:` type($result) $body_region `with` $handler_region";
+}
+
+def RaiseOp : OCaml_Op<"raise"> {
+  let summary = "Raises an exception; the result is never produced";
+  let description = [{
+    `kind` is `regular` (records a fresh backtrace), `reraise` (extends the
+    current one) or `notrace`.
+  }];
+  let arguments = (ins ValueType:$exn, StrAttr:$kind);
+  let results = (outs AnyType:$result);
+  let assemblyFormat =
+      "$kind $exn attr-dict `:` type($exn) `->` type($result)";
 }
 #endif // OCAML_OPS

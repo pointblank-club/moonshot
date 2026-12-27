@@ -1,129 +1,109 @@
 open Omlir
 open Helpers
 
+let operand_values op env =
+  Operation.get_operands op |> List.map (fun v -> Value_map.find v env)
+
 module Extern_call_op : PATTERN = struct
   let op_name = "ocaml.extern_call"
 
   let lower ctx loc op env =
     let state = ctx.state in
     let builder = ctx.builder in
-    let mlir_ctx = OpBuilder.get_context builder in
-    let i64 = Type.i64 mlir_ctx in
-    let ptr = llvm_ptr_type mlir_ctx in
     let callee =
       Option.get (Operation.get_attr op "callee")
       |> Attribute.get_flat_symbol_ref_value
-    in
-    let raw_args =
-      Operation.get_operands op |> List.map (fun v -> Value_map.find v env)
-    in
-    let res = Operation.get_result op 0 in
-    let ocaml_res_type = Value.get_type res in
-    let target = Hashtbl.find state.extern_targets callee in
-    let args =
-      match Hashtbl.find_opt state.extern_types callee with
-      | Some ft ->
-        let expected_inputs = Type.function_inputs ft in
-        List.map2
-          (fun arg expected_ty ->
-            let arg_ty = Value.get_type arg in
-            match expected_ty with
-            | t
-              when Type.equal t (Ocaml_ops.float_type mlir_ctx)
-                   || Type.equal t (Ocaml_ops.string_type mlir_ctx) ->
-              arg
-            | _ when Type.equal arg_ty ptr ->
-              Llvm_ops.Ptr_to_int_op.create_value builder ~arg ~result_type:i64
-                loc
-            | _ -> arg)
-          raw_args expected_inputs
-      | None -> raw_args
-    in
-    let result_type = convert_type mlir_ctx ocaml_res_type in
-    let arg_types = List.map Value.get_type args in
-    let target_ft =
-      llvm_func_type mlir_ctx ~inputs:arg_types ~result:result_type
-    in
-    ensure_extern_func state builder loc ~sym_name:target
-      ~function_type:target_ft;
-    ensure_caml_state state builder loc;
-    let caml_state_sym =
-      Llvm_ops.Address_of_op.create_value builder ~global_name:"caml_state"
-        ~result_type:ptr loc
-    in
-    let caml_state =
-      create_llvm_load builder loc ~addr:caml_state_sym ~result_type:ptr
-    in
-    let caml_state_int =
-      Llvm_ops.Ptr_to_int_op.create_value builder ~arg:caml_state
-        ~result_type:i64 loc
-    in
-    let young_ptr_addr =
-      llvm_gep_const builder loc ~elem_type:(Type.i8 mlir_ctx) ~base:caml_state
-        ~index:8
-    in
-    let young_ptr_ptr =
-      create_llvm_load builder loc ~addr:young_ptr_addr ~result_type:ptr
-    in
-    let young_ptr =
-      Llvm_ops.Ptr_to_int_op.create_value builder ~arg:young_ptr_ptr
-        ~result_type:i64 loc
-    in
-    let target_addr =
-      Llvm_ops.Address_of_op.create_value builder ~global_name:target
-        ~result_type:ptr loc
-    in
-    let zero = llvm_i64_const builder loc 0L in
-    let c_call_ft =
-      llvm_func_type mlir_ctx ~inputs:[i64; i64; ptr; i64] ~result:i64
-    in
-    ensure_extern_func state builder loc ~sym_name:"caml_c_call"
-      ~function_type:c_call_ft;
-    let c_call_addr =
-      Llvm_ops.Address_of_op.create_value builder ~global_name:"caml_c_call"
-        ~result_type:ptr loc
-    in
-    let call_args = [caml_state_int; young_ptr; target_addr; zero] @ args in
-    let llvm_res =
-      create_llvm_call builder loc ~args:(c_call_addr :: call_args)
-        ~result_type:i64 ()
-    in
-    let llvm_val =
-      if Type.equal result_type i64
-      then llvm_res
-      else if Type.equal result_type ptr
-      then
-        Llvm_ops.Int_to_ptr_op.create_value builder ~arg:llvm_res
-          ~result_type:ptr loc
-      else
-        Llvm_ops.Bitcast_op.create_value builder ~arg:llvm_res ~result_type loc
-    in
-    Value_map.add res llvm_val env
-end
-
-module Call_op : PATTERN = struct
-  let op_name = "ocaml.call"
-
-  let lower ctx loc op env =
-    let builder = ctx.builder in
-    if Option.is_some (Operation.get_attr op "module_name")
-    then failwith "External module calls are unimplemented in lowering";
-    let mangled_name =
-      Option.get (Operation.get_attr op "mangled_name")
-      |> Attribute.get_string_value
-    in
-    let args =
-      Operation.get_operands op |> List.map (fun v -> Value_map.find v env)
     in
     let res = Operation.get_result op 0 in
     let result_type =
       convert_type (OpBuilder.get_context builder) (Value.get_type res)
     in
     let llvm_val =
-      create_llvm_call builder loc ~callee:mangled_name ~args ~result_type ()
+      call_c state builder loc
+        ~symbol:(Hashtbl.find state.extern_targets callee)
+        ~args:(operand_values op env) ~result_type
     in
     Value_map.add res llvm_val env
 end
+
+(* Native code passes the first ten arguments of a call in registers and the
+   others in the [extra_params] area of the domain state. *)
+let max_register_args = 10
+
+let extra_param_addr state builder loc index =
+  llvm_gep_const builder loc
+    ~elem_type:(Type.i64 (OpBuilder.get_context builder))
+    ~base:(domain_field_addr state builder loc Domainstate.Domain_extra_params)
+    ~index
+
+(* A full application of a function of another compilation unit goes through its
+   static closure, like native code: the code pointer is field 0 for unary
+   functions and field 2 otherwise, and the closure is the last argument. *)
+let call_through_closure state builder loc ~closure_symbol ~args ~result_type =
+  let ctx = OpBuilder.get_context builder in
+  let closure = static_value state builder loc closure_symbol in
+  let code_field = if List.length args = 1 then 0 else 2 in
+  let code =
+    create_llvm_load builder loc
+      ~addr:
+        (llvm_gep_const builder loc ~elem_type:(Type.i64 ctx) ~base:closure
+           ~index:code_field)
+      ~result_type:(llvm_ptr_type ctx)
+  in
+  let in_registers, in_domain_state =
+    split_at max_register_args (args @ [closure])
+  in
+  List.iteri
+    (fun index value ->
+      create_llvm_store builder loc ~value
+        ~addr:(extra_param_addr state builder loc index))
+    in_domain_state;
+  call_ocaml state builder loc (Pointer code) ~args:in_registers ~result_type
+
+module Call_op : PATTERN = struct
+  let op_name = "ocaml.call"
+
+  let lower ctx loc op env =
+    let state = ctx.state in
+    let builder = ctx.builder in
+    let mangled_name =
+      Option.get (Operation.get_attr op "mangled_name")
+      |> Attribute.get_string_value
+    in
+    let args = operand_values op env in
+    let res = Operation.get_result op 0 in
+    let result_type =
+      convert_type (OpBuilder.get_context builder) (Value.get_type res)
+    in
+    let llvm_val =
+      match Operation.get_attr op "module_name" with
+      | Some _ ->
+        call_through_closure state builder loc ~closure_symbol:mangled_name
+          ~args ~result_type
+      | None when Value_map.mem res state.tail_calls ->
+        tail_call_ocaml state builder loc mangled_name ~args ~result_type
+      | None ->
+        call_ocaml state builder loc (Symbol mangled_name) ~args ~result_type
+    in
+    Value_map.add res llvm_val env
+end
+
+let emit_gc_globals state builder loc =
+  let ctx = OpBuilder.get_context builder in
+  at_module_level state builder (fun () ->
+      List.iter
+        (fun suffix ->
+          ignore
+            (Llvm_ops.Global_op.create builder ~global_type:(Type.i64 ctx)
+               ~sym_name:(Printf.sprintf "caml%s__%s" state.module_name suffix)
+               ~linkage:(Attribute.parse ctx "#llvm.linkage<external>")
+               ~value:(OpBuilder.get_i64_integer_attr builder 0L)
+               ~addr_space:(Attribute.parse ctx "0 : i32")
+               ~visibility_:(Attribute.parse ctx "0 : i64")
+               ~initializer_:(Operation.Region.create ())
+               loc
+              : Operation.t))
+        ["data_begin"; "data_end"; "code_begin"; "code_end"])
 
 module Module_op : PATTERN = struct
   let op_name = "ocaml.module"
@@ -147,30 +127,53 @@ module Entry_op : PATTERN = struct
   let lower ctx loc op env =
     let state = ctx.state in
     let builder = ctx.builder in
-    let mlir_ctx = OpBuilder.get_context builder in
-    let entry_name = Printf.sprintf "caml%s__entry" state.module_name in
-    let function_type =
-      llvm_func_type mlir_ctx ~inputs:[] ~result:(Type.i64 mlir_ctx)
-    in
-    let body = Operation.Region.create () in
-    let entry_block = Operation.Block.create () in
-    Operation.Region.append_owned_block body entry_block;
-    ignore
-      (create_llvm_func state builder loc ~sym_name:entry_name ~function_type
-         ~body
-        : Operation.t);
-    let saved_block = OpBuilder.get_insertion_block builder in
-    OpBuilder.set_insertion_point_to_end builder entry_block;
-    let env = ctx.lower_region ctx env (Operation.get_first_region op) in
-    let cur_block =
-      Option.value ~default:entry_block (OpBuilder.get_insertion_block builder)
-    in
-    OpBuilder.set_insertion_point_to_end builder cur_block;
-    let unit_val = llvm_i64_const builder loc 1L in
-    ignore (Llvm_ops.Return_op.create builder ~arg:unit_val loc : Operation.t);
-    Option.iter (OpBuilder.set_insertion_point_to_end builder) saved_block;
-    env
+    let i64 = Type.i64 (OpBuilder.get_context builder) in
+    let entry_env = ref env in
+    define_ocaml_function state builder loc
+      ~sym_name:(Printf.sprintf "caml%s__entry" state.module_name)
+      ~arg_types:[] ~result_types:[i64] (fun _ ->
+        entry_env := ctx.lower_region ctx env (Operation.get_first_region op);
+        return_ocaml state builder loc (llvm_i64_const builder loc 1L));
+    !entry_env
 end
+
+(* The results of the local calls whose value the function returns directly: the
+   last operation before [ocaml.return], looking through the branches of a final
+   [ocaml.if_then_else]. A call returning a different representation than the
+   function, or passing more arguments on the stack than the function received,
+   cannot reuse its frame. *)
+let tail_calls mlir_ctx ~result_type ~num_args region =
+  let stack_args n = max 0 (n - max_register_args) in
+  let rec of_block acc block =
+    let ops = Operation.Block.fold_ops (fun acc op -> op :: acc) [] block in
+    match ops with
+    | terminator :: last :: _
+      when Operation.get_num_operands terminator = 1
+           && Operation.get_num_results last = 1
+           && compare_values
+                (Operation.get_operand terminator 0)
+                (Operation.get_result last 0)
+              = 0 -> (
+      let res = Operation.get_result last 0 in
+      match Operation.get_name last with
+      | "ocaml.call"
+        when Operation.get_attr last "module_name" = None
+             && stack_args (Operation.get_num_operands last)
+                <= stack_args num_args
+             && Type.equal
+                  (convert_type mlir_ctx (Value.get_type res))
+                  result_type ->
+        Value_map.add res () acc
+      | "ocaml.if_then_else" ->
+        List.fold_left
+          (fun acc region ->
+            of_block acc (Operation.Region.get_first_block region))
+          acc
+          [Operation.get_region last 0; Operation.get_region last 1]
+      | _ -> acc)
+    | _ -> acc
+  in
+  of_block Value_map.empty (Operation.Region.get_first_block region)
 
 module Function_op : PATTERN = struct
   let op_name = "ocaml.function"
@@ -190,34 +193,29 @@ module Function_op : PATTERN = struct
     let arg_types =
       Type.function_inputs ocaml_ft |> List.map (convert_type mlir_ctx)
     in
-    let res_type =
+    let result_type =
       match Type.function_results ocaml_ft with
       | [r] -> convert_type mlir_ctx r
       | _ -> failwith "Expected single result type in ocaml.function"
     in
-    let function_type =
-      llvm_func_type mlir_ctx ~inputs:arg_types ~result:res_type
-    in
-    let body = Operation.Region.create () in
-    let fn_block = Operation.Block.create_with_args ~arg_types ~loc in
-    Operation.Region.append_owned_block body fn_block;
-    ignore
-      (create_llvm_func state builder loc ~sym_name:mangled_name ~function_type
-         ~body
-        : Operation.t);
     let src_region = Operation.get_first_region op in
-    let src_block = Operation.Region.get_first_block src_region in
-    let src_args = Operation.Block.get_arguments src_block in
-    let dst_args = Operation.Block.get_arguments fn_block in
-    let fn_env =
-      List.fold_left2
-        (fun acc s d -> Value_map.add s d acc)
-        env src_args dst_args
+    let src_args =
+      Operation.Block.get_arguments
+        (Operation.Region.get_first_block src_region)
     in
-    let saved_block = OpBuilder.get_insertion_block builder in
-    OpBuilder.set_insertion_point_to_end builder fn_block;
-    let _ = ctx.lower_region ctx fn_env src_region in
-    Option.iter (OpBuilder.set_insertion_point_to_end builder) saved_block;
+    let saved_tail_calls = state.tail_calls in
+    state.tail_calls
+      <- tail_calls mlir_ctx ~result_type ~num_args:(List.length arg_types)
+           src_region;
+    define_ocaml_function state builder loc ~sym_name:mangled_name ~arg_types
+      ~result_types:[result_type] (fun params ->
+        let fn_env =
+          List.fold_left2
+            (fun acc s d -> Value_map.add s d acc)
+            env src_args params
+        in
+        ignore (ctx.lower_region ctx fn_env src_region : Value.t Value_map.t));
+    state.tail_calls <- saved_tail_calls;
     env
 end
 

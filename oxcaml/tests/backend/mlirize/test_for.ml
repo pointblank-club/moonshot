@@ -16,69 +16,114 @@ let%expect_test "for_upto_ir" =
   verify_mlir t;
   [%expect
     {|
-    #loc1 = loc("for_upto_ir.ml":5:7)
+    #loc2 = loc("for_upto_ir.ml":5:7)
     ocaml.module @For_upto_ir {
+      ocaml.module_block "camlFor_upto_ir"(1), "camlFor_upto_ir__mlir_private"(0) loc(#loc)
       ocaml.entry {
+        %0 = ocaml.closure_symbol "camlFor_upto_ir__test_5_closure" : !ocaml.closure loc(#loc1)
+        %1 = ocaml.coerce %0 : !ocaml.closure -> !ocaml.value loc(#loc1)
+        %2 = ocaml.global "camlFor_upto_ir" : !ocaml.value loc(#loc1)
+        %3 = ocaml.block_set %2[0] = %1 {initialize} : !ocaml.value, !ocaml.value -> !ocaml.unit loc(#loc1)
       } loc(#loc)
       ocaml.function @test("camlFor_upto_ir__test_5") : (!ocaml.unit) -> !ocaml.unit {
       ^bb0(%arg0: !ocaml.unit loc("for_upto_ir.ml":5:7)):
-        %0 = ocaml.constant 0 : !ocaml.int loc(#loc2)
-        %1 = ocaml.constant 3 : !ocaml.int loc(#loc3)
+        %0 = ocaml.constant 0 : !ocaml.int loc(#loc3)
+        %1 = ocaml.constant 3 : !ocaml.int loc(#loc4)
         %2 = ocaml.for %0 to %1 dir "upto" : !ocaml.int, !ocaml.int -> !ocaml.unit {
         ^bb0(%arg1: !ocaml.int loc("for_upto_ir.ml":5:7)):
-          %3 = ocaml.extern_call @print_int(%arg1) : (!ocaml.int) -> !ocaml.unit loc(#loc4)
-        } loc(#loc1)
-        ocaml.return %2 : !ocaml.unit loc(#loc1)
-      } loc(#loc1)
-      ocaml.extern @print_int {target = "print_int"} : (!ocaml.int) -> !ocaml.unit loc(#loc4)
+          %3 = ocaml.extern_call @print_int(%arg1) : (!ocaml.int) -> !ocaml.unit loc(#loc5)
+        } loc(#loc2)
+        ocaml.return %2 : !ocaml.unit loc(#loc2)
+      } loc(#loc2)
+      ocaml.extern @print_int {target = "print_int"} : (!ocaml.int) -> !ocaml.unit loc(#loc5)
+      ocaml.static_closure "camlFor_upto_ir__test_5_closure" = "camlFor_upto_ir__test_5" loc(#loc1)
     } loc(#loc)
     #loc = loc(unknown)
-    #loc2 = loc("for_upto_ir.ml":5:15)
-    #loc3 = loc("for_upto_ir.ml":5:20)
-    #loc4 = loc("for_upto_ir.ml":6:9)
+    #loc1 = loc("for_upto_ir.ml":4:5)
+    #loc3 = loc("for_upto_ir.ml":5:15)
+    #loc4 = loc("for_upto_ir.ml":5:20)
+    #loc5 = loc("for_upto_ir.ml":6:9)
     |}];
   verify_llvm t;
   [%expect
     {|
-    ; ModuleID = 'for_upto_ir.ml'
+    ; ModuleID = 'For_upto_ir'
     source_filename = "for_upto_ir.ml"
 
-    @caml_state = external thread_local global ptr
-    @camlFor_upto_ir__gc_roots = global i64 0
+    @camlFor_upto_ir__mlir_block = global [2 x i64] [i64 1792, i64 1]
+    @camlFor_upto_ir__gc_roots = global [2 x ptr] [ptr @camlFor_upto_ir, ptr null]
+    @camlFor_upto_ir__test_5_closure_block = global { i64, ptr, i64 } { i64 3063, ptr @camlFor_upto_ir__test_5, i64 108086391056891909 }
     @camlFor_upto_ir__data_begin = global i64 0
     @camlFor_upto_ir__data_end = global i64 0
     @camlFor_upto_ir__code_begin = global i64 0
     @camlFor_upto_ir__code_end = global i64 0
 
-    define i64 @camlFor_upto_ir__entry() {
-      ret i64 1
+    @camlFor_upto_ir = alias i64, getelementptr inbounds nuw (i8, ptr @camlFor_upto_ir__mlir_block, i64 8)
+    @camlFor_upto_ir__test_5_closure = alias i64, getelementptr inbounds nuw (i8, ptr @camlFor_upto_ir__test_5_closure_block, i64 8)
+
+    ; Function Attrs: noimplicitfloat
+    define ocamlcc { i64, i64, i64 } @camlFor_upto_ir__entry(i64 %0, i64 %1) #0 gc "statepoint-example" {
+      %3 = alloca i64, i64 1, align 8
+      %4 = alloca i64, i64 1, align 8
+      store i64 %0, ptr %4, align 4
+      store i64 %1, ptr %3, align 4
+      %5 = load i64, ptr %3, align 4
+      %6 = load i64, ptr %4, align 4
+      %7 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %6, i64 %5, ptr @caml_initialize, i64 0, ptr addrspace(1) addrspacecast (ptr @camlFor_upto_ir to ptr addrspace(1)), ptr addrspace(1) addrspacecast (ptr @camlFor_upto_ir__test_5_closure to ptr addrspace(1)))
+      %8 = extractvalue { i64, i64, i64 } %7, 0
+      store i64 %8, ptr %4, align 4
+      %9 = extractvalue { i64, i64, i64 } %7, 1
+      store i64 %9, ptr %3, align 4
+      %10 = extractvalue { i64, i64, i64 } %7, 2
+      %11 = load i64, ptr %3, align 4
+      %12 = load i64, ptr %4, align 4
+      %13 = insertvalue { i64, i64, i64 } undef, i64 %12, 0
+      %14 = insertvalue { i64, i64, i64 } %13, i64 %11, 1
+      %15 = insertvalue { i64, i64, i64 } %14, i64 1, 2
+      ret { i64, i64, i64 } %15
     }
 
-    define i64 @camlFor_upto_ir__test_5(i64 %0) {
-      br i1 true, label %2, label %13
+    declare void @caml_initialize()
 
-    2:                                                ; preds = %11, %1
-      %3 = phi i64 [ %12, %11 ], [ 1, %1 ]
-      %4 = load ptr, ptr @caml_state, align 8
-      %5 = ptrtoint ptr %4 to i64
-      %6 = getelementptr i8, ptr %4, i32 8
-      %7 = load ptr, ptr %6, align 8
-      %8 = ptrtoint ptr %7 to i64
-      %9 = call cc129 i64 @caml_c_call(i64 %5, i64 %8, ptr @print_int, i64 0, i64 %3)
-      %10 = icmp eq i64 %3, 7
-      br i1 %10, label %13, label %11
+    declare void @caml_c_call()
 
-    11:                                               ; preds = %2
-      %12 = add i64 %3, 2
-      br label %2
+    ; Function Attrs: noimplicitfloat
+    define ocamlcc { i64, i64, i64 } @camlFor_upto_ir__test_5(i64 %0, i64 %1, i64 %2) #0 gc "statepoint-example" {
+      %4 = alloca i64, i64 1, align 8
+      %5 = alloca i64, i64 1, align 8
+      store i64 %0, ptr %5, align 4
+      store i64 %1, ptr %4, align 4
+      br i1 true, label %6, label %17
 
-    13:                                               ; preds = %2, %1
-      ret i64 1
+    6:                                                ; preds = %15, %3
+      %7 = phi i64 [ %16, %15 ], [ 1, %3 ]
+      %8 = load i64, ptr %4, align 4
+      %9 = load i64, ptr %5, align 4
+      %10 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %9, i64 %8, ptr @print_int, i64 0, i64 %7)
+      %11 = extractvalue { i64, i64, i64 } %10, 0
+      store i64 %11, ptr %5, align 4
+      %12 = extractvalue { i64, i64, i64 } %10, 1
+      store i64 %12, ptr %4, align 4
+      %13 = extractvalue { i64, i64, i64 } %10, 2
+      %14 = icmp eq i64 %7, 7
+      br i1 %14, label %17, label %15
+
+    15:                                               ; preds = %6
+      %16 = add i64 %7, 2
+      br label %6
+
+    17:                                               ; preds = %6, %3
+      %18 = load i64, ptr %4, align 4
+      %19 = load i64, ptr %5, align 4
+      %20 = insertvalue { i64, i64, i64 } undef, i64 %19, 0
+      %21 = insertvalue { i64, i64, i64 } %20, i64 %18, 1
+      %22 = insertvalue { i64, i64, i64 } %21, i64 1, 2
+      ret { i64, i64, i64 } %22
     }
 
-    declare i64 @print_int(i64)
+    declare void @print_int()
 
-    declare cc129 i64 @caml_c_call(i64, i64, ptr, i64)
+    attributes #0 = { noimplicitfloat "frame-pointer"="reserved" }
 
     !llvm.module.flags = !{!0}
     !llvm.ident = !{!1}
@@ -167,4 +212,19 @@ let%expect_test "for_update_ref" =
   verify_stdout t;
   [%expect {|
     15
+    |}]
+
+let%expect_test "for_bounds_evaluation_order" =
+  let t =
+    test_compile_and_run_stdlib ~name:"for_bounds_evaluation_order"
+      ~code:
+        {|
+    let bound n = print_int n; print_newline (); n
+    let () = for _ = bound 1 to bound 0 do () done
+  |}
+  in
+  verify_stdout t;
+  [%expect {|
+    1
+    0
     |}]

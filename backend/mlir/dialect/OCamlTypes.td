@@ -35,7 +35,20 @@ class UnboxedType<string name, string typeMnemonic, list<Trait> traits = []>
   let mnemonic = typeMnemonic;
 }
 
-def Ocaml_Type : Type<CPred<"::llvm::isa<::ocaml::BoxedTypeInterface, ::ocaml::UnboxedTypeInterface>($_self)">, "OCaml type">;
+def ValueType : TypeDef<OCaml_Dialect, "Value"> {
+  let mnemonic = "value";
+  let summary = "Any OCaml value";
+  let description = [{
+    A uniform OCaml value: a tagged immediate or a pointer to a heap block,
+    scanned by the GC like a boxed value. It is the type of type variables,
+    abstract types, and of data whose shape is not tracked statically
+    (tuples, variants, lists, options, boxed integers, exceptions).
+    Conversions between `!ocaml.value` and the concrete OCaml types are
+    explicit, through `ocaml.coerce`.
+  }];
+}
+
+def Ocaml_Type : Type<CPred<"::llvm::isa<::ocaml::BoxedTypeInterface, ::ocaml::UnboxedTypeInterface, ::ocaml::ValueType>($_self)">, "OCaml type">;
 
 def StringType : BoxedType<"String", "string", 252> {
   let summary = "OCaml string type";
@@ -55,6 +68,10 @@ def FloatArrayType : BoxedType<"FloatArray", "float_array", 254> {
 
 def RecordType : BoxedType<"Record", "record", 0> {
   let summary = "OCaml boxed record type";
+}
+
+def ClosureType : BoxedType<"Closure", "closure", 247> {
+  let summary = "OCaml closure (function value) type";
 }
 
 def IntType : UnboxedType<"Int", "int"> {
