@@ -235,6 +235,7 @@ module Static_closure_op : PATTERN = struct
     with_insertion_block builder state.mod_block (fun () ->
         ignore
           (Llvm_ops.Global_op.create builder ~global_type ~sym_name:block_symbol
+             ~constant:(OpBuilder.get_unit_attr builder)
              ~linkage
              ~addr_space:(Attribute.parse mlir_ctx "0 : i32")
              ~visibility_ ~initializer_:block_initializer loc
@@ -328,8 +329,56 @@ module Apply_op : PATTERN = struct
         (Pointer (function_address state builder loc sym.sym_name))
         ~args:(args @ [closure]) ~result_type
     in
+    let call_known_arity closure args ~result_type =
+      let n = List.length args in
+      let code_field = if n = 1 then 0 else 2 in
+      let i64 = Type.i64 mlir_ctx in
+      let ptr = llvm_ptr_type mlir_ctx in
+      let info =
+        create_llvm_load builder loc
+          ~addr:
+            (llvm_gep_const builder loc ~elem_type:i64 ~base:closure ~index:1)
+          ~result_type:i64
+      in
+      let arity =
+        Llvm_ops.Ashr_op.create_value builder ~lhs:info
+          ~rhs:(llvm_i64_const builder loc 56L)
+          ~result_type:i64 loc
+      in
+      let matches_arity =
+        Llvm_ops.Icmp_op.create_value builder
+          ~predicate:(OpBuilder.get_i64_integer_attr builder 0L)
+          ~lhs:arity
+          ~rhs:(llvm_i64_const builder loc (Int64.of_int n))
+          ~result_type:(Type.i1 mlir_ctx) loc
+      in
+      let fast_block = append_block builder loc in
+      let slow_block = append_block builder loc in
+      let merge_block = append_block builder ~arg_types:[result_type] loc in
+      create_llvm_cond_br builder loc ~cond:matches_arity ~true_dest:fast_block
+        ~true_operands:[] ~false_dest:slow_block ~false_operands:[];
+      OpBuilder.set_insertion_point_to_end builder fast_block;
+      let code =
+        create_llvm_load builder loc
+          ~addr:
+            (llvm_gep_const builder loc ~elem_type:i64 ~base:closure
+               ~index:code_field)
+          ~result_type:ptr
+      in
+      let fast_res =
+        call_ocaml state builder loc (Pointer code) ~args:(args @ [closure])
+          ~result_type
+      in
+      create_llvm_br builder loc ~dest:merge_block ~operands:[fast_res];
+      OpBuilder.set_insertion_point_to_end builder slow_block;
+      let slow_res = call closure args ~result_type in
+      create_llvm_br builder loc ~dest:merge_block ~operands:[slow_res];
+      OpBuilder.set_insertion_point_to_end builder merge_block;
+      Operation.Block.get_argument merge_block 0
+    in
     let rec apply closure args =
       match split_at max_apply_args args with
+      | (_ :: _ as args), [] -> call_known_arity closure args ~result_type
       | args, [] -> call closure args ~result_type
       | args, rest ->
         apply (call closure args ~result_type:(llvm_value_type mlir_ctx)) rest

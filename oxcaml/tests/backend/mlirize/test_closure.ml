@@ -101,28 +101,50 @@ let%expect_test "closure capturing a variable" =
         %25 = llvm.extractvalue %23[1] : !llvm.struct<(i64, i64, ptr<1>)>
         llvm.store %25, %1 : i64, !llvm.ptr
         %26 = llvm.extractvalue %23[2] : !llvm.struct<(i64, i64, ptr<1>)>
-        %27 = llvm.mlir.addressof @caml_apply1 : !llvm.ptr
-        %28 = llvm.load %1 : !llvm.ptr -> i64
-        %29 = llvm.load %3 : !llvm.ptr -> i64
-        %30 = llvm.call cc_10 %27(%29, %28, %19, %26) : !llvm.ptr, (i64, i64, i64, !llvm.ptr<1>) -> !llvm.struct<(i64, i64, i64)>
-        %31 = llvm.extractvalue %30[0] : !llvm.struct<(i64, i64, i64)>
-        llvm.store %31, %3 : i64, !llvm.ptr
-        %32 = llvm.extractvalue %30[1] : !llvm.struct<(i64, i64, i64)>
-        llvm.store %32, %1 : i64, !llvm.ptr
-        %33 = llvm.extractvalue %30[2] : !llvm.struct<(i64, i64, i64)>
-        %34 = llvm.mlir.addressof @camlClosure_capture : !llvm.ptr
-        %35 = llvm.addrspacecast %34 : !llvm.ptr to !llvm.ptr<1>
-        %36 = llvm.getelementptr %35[1] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
-        llvm.store %33, %36 : i64, !llvm.ptr<1>
-        %37 = llvm.mlir.constant(1 : i64) : i64
-        %38 = llvm.mlir.constant(1 : i64) : i64
-        %39 = llvm.load %1 : !llvm.ptr -> i64
-        %40 = llvm.load %3 : !llvm.ptr -> i64
-        %41 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
-        %42 = llvm.insertvalue %40, %41[0] : !llvm.struct<(i64, i64, i64)>
-        %43 = llvm.insertvalue %39, %42[1] : !llvm.struct<(i64, i64, i64)>
-        %44 = llvm.insertvalue %38, %43[2] : !llvm.struct<(i64, i64, i64)>
-        llvm.return %44 : !llvm.struct<(i64, i64, i64)>
+        %27 = llvm.getelementptr %26[1] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        %28 = llvm.load %27 : !llvm.ptr<1> -> i64
+        %29 = llvm.mlir.constant(56 : i64) : i64
+        %30 = llvm.ashr %28, %29 : i64
+        %31 = llvm.mlir.constant(1 : i64) : i64
+        %32 = llvm.icmp "eq" %30, %31 : i64
+        llvm.cond_br %32, ^bb1, ^bb2
+      ^bb1:  // pred: ^bb0
+        %33 = llvm.getelementptr %26[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        %34 = llvm.load %33 : !llvm.ptr<1> -> !llvm.ptr
+        %35 = llvm.load %1 : !llvm.ptr -> i64
+        %36 = llvm.load %3 : !llvm.ptr -> i64
+        %37 = llvm.call cc_10 %34(%36, %35, %19, %26) : !llvm.ptr, (i64, i64, i64, !llvm.ptr<1>) -> !llvm.struct<(i64, i64, i64)>
+        %38 = llvm.extractvalue %37[0] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %38, %3 : i64, !llvm.ptr
+        %39 = llvm.extractvalue %37[1] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %39, %1 : i64, !llvm.ptr
+        %40 = llvm.extractvalue %37[2] : !llvm.struct<(i64, i64, i64)>
+        llvm.br ^bb3(%40 : i64)
+      ^bb2:  // pred: ^bb0
+        %41 = llvm.mlir.addressof @caml_apply1 : !llvm.ptr
+        %42 = llvm.load %1 : !llvm.ptr -> i64
+        %43 = llvm.load %3 : !llvm.ptr -> i64
+        %44 = llvm.call cc_10 %41(%43, %42, %19, %26) : !llvm.ptr, (i64, i64, i64, !llvm.ptr<1>) -> !llvm.struct<(i64, i64, i64)>
+        %45 = llvm.extractvalue %44[0] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %45, %3 : i64, !llvm.ptr
+        %46 = llvm.extractvalue %44[1] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %46, %1 : i64, !llvm.ptr
+        %47 = llvm.extractvalue %44[2] : !llvm.struct<(i64, i64, i64)>
+        llvm.br ^bb3(%47 : i64)
+      ^bb3(%48: i64):  // 2 preds: ^bb1, ^bb2
+        %49 = llvm.mlir.addressof @camlClosure_capture : !llvm.ptr
+        %50 = llvm.addrspacecast %49 : !llvm.ptr to !llvm.ptr<1>
+        %51 = llvm.getelementptr %50[1] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %48, %51 : i64, !llvm.ptr<1>
+        %52 = llvm.mlir.constant(1 : i64) : i64
+        %53 = llvm.mlir.constant(1 : i64) : i64
+        %54 = llvm.load %1 : !llvm.ptr -> i64
+        %55 = llvm.load %3 : !llvm.ptr -> i64
+        %56 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
+        %57 = llvm.insertvalue %55, %56[0] : !llvm.struct<(i64, i64, i64)>
+        %58 = llvm.insertvalue %54, %57[1] : !llvm.struct<(i64, i64, i64)>
+        %59 = llvm.insertvalue %53, %58[2] : !llvm.struct<(i64, i64, i64)>
+        llvm.return %59 : !llvm.struct<(i64, i64, i64)>
       }
       llvm.func @caml_initialize()
       llvm.func @caml_c_call()
@@ -207,7 +229,7 @@ let%expect_test "closure capturing a variable" =
         %14 = llvm.insertvalue %8, %13[2] : !llvm.struct<(i64, i64, i64)>
         llvm.return %14 : !llvm.struct<(i64, i64, i64)>
       }
-      llvm.mlir.global external @camlClosure_capture__make_adder_5_closure_block() {addr_space = 0 : i32} : !llvm.struct<(i64, ptr, i64)> {
+      llvm.mlir.global external constant @camlClosure_capture__make_adder_5_closure_block() {addr_space = 0 : i32} : !llvm.struct<(i64, ptr, i64)> {
         %0 = llvm.mlir.addressof @camlClosure_capture__make_adder_5 : !llvm.ptr
         %1 = llvm.mlir.constant(108086391056891909 : i64) : i64
         %2 = llvm.mlir.constant(3063 : i64) : i64
@@ -293,8 +315,8 @@ let%expect_test "top-level function used as a value" =
 
     @camlClosure_static__mlir_block = global [4 x i64] [i64 3840, i64 1, i64 1, i64 1]
     @camlClosure_static__gc_roots = global [2 x ptr] [ptr @camlClosure_static, ptr null]
-    @camlClosure_static__add_5_closure_block = global { i64, ptr, i64, ptr } { i64 4087, ptr @caml_curry2, i64 180143985094819847, ptr @camlClosure_static__add_5 }
-    @camlClosure_static__apply_9_closure_block = global { i64, ptr, i64 } { i64 3063, ptr @camlClosure_static__apply_9, i64 108086391056891909 }
+    @camlClosure_static__add_5_closure_block = constant { i64, ptr, i64, ptr } { i64 4087, ptr @caml_curry2, i64 180143985094819847, ptr @camlClosure_static__add_5 }
+    @camlClosure_static__apply_9_closure_block = constant { i64, ptr, i64 } { i64 3063, ptr @camlClosure_static__apply_9, i64 108086391056891909 }
     @camlClosure_static__data_begin = global i64 0
     @camlClosure_static__data_end = global i64 0
     @camlClosure_static__code_begin = global i64 0
@@ -371,20 +393,44 @@ let%expect_test "top-level function used as a value" =
       %5 = alloca i64, i64 1, align 8
       store i64 %0, ptr %5, align 4
       store i64 %1, ptr %4, align 4
-      %6 = load i64, ptr %4, align 4
-      %7 = load i64, ptr %5, align 4
-      %8 = call ocamlcc { i64, i64, i64 } @caml_apply2(i64 %7, i64 %6, i64 3, i64 5, ptr addrspace(1) %2)
-      %9 = extractvalue { i64, i64, i64 } %8, 0
-      store i64 %9, ptr %5, align 4
-      %10 = extractvalue { i64, i64, i64 } %8, 1
-      store i64 %10, ptr %4, align 4
-      %11 = extractvalue { i64, i64, i64 } %8, 2
-      %12 = load i64, ptr %4, align 4
-      %13 = load i64, ptr %5, align 4
-      %14 = insertvalue { i64, i64, i64 } undef, i64 %13, 0
-      %15 = insertvalue { i64, i64, i64 } %14, i64 %12, 1
-      %16 = insertvalue { i64, i64, i64 } %15, i64 %11, 2
-      ret { i64, i64, i64 } %16
+      %6 = getelementptr i64, ptr addrspace(1) %2, i32 1
+      %7 = load i64, ptr addrspace(1) %6, align 4
+      %8 = ashr i64 %7, 56
+      %9 = icmp eq i64 %8, 2
+      br i1 %9, label %10, label %19
+
+    10:                                               ; preds = %3
+      %11 = getelementptr i64, ptr addrspace(1) %2, i32 2
+      %12 = load ptr, ptr addrspace(1) %11, align 8
+      %13 = load i64, ptr %4, align 4
+      %14 = load i64, ptr %5, align 4
+      %15 = call ocamlcc { i64, i64, i64 } %12(i64 %14, i64 %13, i64 3, i64 5, ptr addrspace(1) %2)
+      %16 = extractvalue { i64, i64, i64 } %15, 0
+      store i64 %16, ptr %5, align 4
+      %17 = extractvalue { i64, i64, i64 } %15, 1
+      store i64 %17, ptr %4, align 4
+      %18 = extractvalue { i64, i64, i64 } %15, 2
+      br label %26
+
+    19:                                               ; preds = %3
+      %20 = load i64, ptr %4, align 4
+      %21 = load i64, ptr %5, align 4
+      %22 = call ocamlcc { i64, i64, i64 } @caml_apply2(i64 %21, i64 %20, i64 3, i64 5, ptr addrspace(1) %2)
+      %23 = extractvalue { i64, i64, i64 } %22, 0
+      store i64 %23, ptr %5, align 4
+      %24 = extractvalue { i64, i64, i64 } %22, 1
+      store i64 %24, ptr %4, align 4
+      %25 = extractvalue { i64, i64, i64 } %22, 2
+      br label %26
+
+    26:                                               ; preds = %10, %19
+      %27 = phi i64 [ %25, %19 ], [ %18, %10 ]
+      %28 = load i64, ptr %4, align 4
+      %29 = load i64, ptr %5, align 4
+      %30 = insertvalue { i64, i64, i64 } undef, i64 %29, 0
+      %31 = insertvalue { i64, i64, i64 } %30, i64 %28, 1
+      %32 = insertvalue { i64, i64, i64 } %31, i64 %27, 2
+      ret { i64, i64, i64 } %32
     }
 
     declare void @caml_apply2()

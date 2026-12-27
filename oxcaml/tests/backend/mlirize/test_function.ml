@@ -103,7 +103,7 @@ let%expect_test "function definition" =
         llvm.return %12 : !llvm.struct<(i64, i64, i64)>
       }
       llvm.func @caml_curry2()
-      llvm.mlir.global external @camlFunction_def__add_5_closure_block() {addr_space = 0 : i32} : !llvm.struct<(i64, ptr, i64, ptr)> {
+      llvm.mlir.global external constant @camlFunction_def__add_5_closure_block() {addr_space = 0 : i32} : !llvm.struct<(i64, ptr, i64, ptr)> {
         %0 = llvm.mlir.addressof @camlFunction_def__add_5 : !llvm.ptr
         %1 = llvm.mlir.constant(180143985094819847 : i64) : i64
         %2 = llvm.mlir.addressof @caml_curry2 : !llvm.ptr
@@ -134,7 +134,7 @@ let%expect_test "function definition" =
 
     @camlFunction_def__mlir_block = global [2 x i64] [i64 1792, i64 1]
     @camlFunction_def__gc_roots = global [2 x ptr] [ptr @camlFunction_def, ptr null]
-    @camlFunction_def__add_5_closure_block = global { i64, ptr, i64, ptr } { i64 4087, ptr @caml_curry2, i64 180143985094819847, ptr @camlFunction_def__add_5 }
+    @camlFunction_def__add_5_closure_block = constant { i64, ptr, i64, ptr } { i64 4087, ptr @caml_curry2, i64 180143985094819847, ptr @camlFunction_def__add_5 }
     @camlFunction_def__data_begin = global i64 0
     @camlFunction_def__data_end = global i64 0
     @camlFunction_def__code_begin = global i64 0
@@ -245,7 +245,7 @@ let%expect_test "function call" =
 
     @camlFunction_call__mlir_block = global [3 x i64] [i64 2816, i64 1, i64 1]
     @camlFunction_call__gc_roots = global [2 x ptr] [ptr @camlFunction_call, ptr null]
-    @camlFunction_call__add_5_closure_block = global { i64, ptr, i64, ptr } { i64 4087, ptr @caml_curry2, i64 180143985094819847, ptr @camlFunction_call__add_5 }
+    @camlFunction_call__add_5_closure_block = constant { i64, ptr, i64, ptr } { i64 4087, ptr @caml_curry2, i64 180143985094819847, ptr @camlFunction_call__add_5 }
     @camlFunction_call__data_begin = global i64 0
     @camlFunction_call__data_end = global i64 0
     @camlFunction_call__code_begin = global i64 0
@@ -403,7 +403,7 @@ let%expect_test "function single param" =
 
     @camlFunction_single__mlir_block = global [3 x i64] [i64 2816, i64 1, i64 1]
     @camlFunction_single__gc_roots = global [2 x ptr] [ptr @camlFunction_single, ptr null]
-    @camlFunction_single__is_neg_5_closure_block = global { i64, ptr, i64 } { i64 3063, ptr @camlFunction_single__is_neg_5, i64 108086391056891909 }
+    @camlFunction_single__is_neg_5_closure_block = constant { i64, ptr, i64 } { i64 3063, ptr @camlFunction_single__is_neg_5, i64 108086391056891909 }
     @camlFunction_single__data_begin = global i64 0
     @camlFunction_single__data_end = global i64 0
     @camlFunction_single__code_begin = global i64 0

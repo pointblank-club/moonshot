@@ -665,7 +665,7 @@ let%expect_test "array_get_set_length" =
       llvm.func @caml_alloc_small_dispatch()
       llvm.func @caml_array_get()
       llvm.func @caml_array_set()
-      llvm.mlir.global external @camlArray_get_set_length__test_8_closure_block() {addr_space = 0 : i32} : !llvm.struct<(i64, ptr, i64)> {
+      llvm.mlir.global external constant @camlArray_get_set_length__test_8_closure_block() {addr_space = 0 : i32} : !llvm.struct<(i64, ptr, i64)> {
         %0 = llvm.mlir.addressof @camlArray_get_set_length__test_8 : !llvm.ptr
         %1 = llvm.mlir.constant(108086391056891909 : i64) : i64
         %2 = llvm.mlir.constant(3063 : i64) : i64
@@ -694,7 +694,7 @@ let%expect_test "array_get_set_length" =
 
     @camlArray_get_set_length__mlir_block = global [2 x i64] [i64 1792, i64 1]
     @camlArray_get_set_length__gc_roots = global [2 x ptr] [ptr @camlArray_get_set_length, ptr null]
-    @camlArray_get_set_length__test_8_closure_block = global { i64, ptr, i64 } { i64 3063, ptr @camlArray_get_set_length__test_8, i64 108086391056891909 }
+    @camlArray_get_set_length__test_8_closure_block = constant { i64, ptr, i64 } { i64 3063, ptr @camlArray_get_set_length__test_8, i64 108086391056891909 }
     @camlArray_get_set_length__data_begin = global i64 0
     @camlArray_get_set_length__data_end = global i64 0
     @camlArray_get_set_length__code_begin = global i64 0
@@ -1637,7 +1637,7 @@ let%expect_test "float_array_get_set_length" =
       llvm.func @caml_alloc_small_dispatch()
       llvm.func @caml_array_get()
       llvm.func @caml_array_set()
-      llvm.mlir.global external @camlFloat_array_get_set_length__test_9_closure_block() {addr_space = 0 : i32} : !llvm.struct<(i64, ptr, i64)> {
+      llvm.mlir.global external constant @camlFloat_array_get_set_length__test_9_closure_block() {addr_space = 0 : i32} : !llvm.struct<(i64, ptr, i64)> {
         %0 = llvm.mlir.addressof @camlFloat_array_get_set_length__test_9 : !llvm.ptr
         %1 = llvm.mlir.constant(108086391056891909 : i64) : i64
         %2 = llvm.mlir.constant(3063 : i64) : i64
@@ -1668,7 +1668,7 @@ let%expect_test "float_array_get_set_length" =
     @camlFloat_array_get_set_length__gc_roots = global [2 x ptr] [ptr @camlFloat_array_get_set_length, ptr null]
     @camlFloat_array_get_set_length.1 = constant [16 x i8] c"\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\F8?"
     @camlFloat_array_get_set_length.2 = constant [16 x i8] c"\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\04@"
-    @camlFloat_array_get_set_length__test_9_closure_block = global { i64, ptr, i64 } { i64 3063, ptr @camlFloat_array_get_set_length__test_9, i64 108086391056891909 }
+    @camlFloat_array_get_set_length__test_9_closure_block = constant { i64, ptr, i64 } { i64 3063, ptr @camlFloat_array_get_set_length__test_9, i64 108086391056891909 }
     @camlFloat_array_get_set_length__data_begin = global i64 0
     @camlFloat_array_get_set_length__data_end = global i64 0
     @camlFloat_array_get_set_length__code_begin = global i64 0
