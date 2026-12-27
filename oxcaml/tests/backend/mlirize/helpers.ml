@@ -28,6 +28,7 @@ let clean_temp_files prefix =
       ".mlir";
       "_std.mlir";
       ".ll";
+      ".bc";
       ".stdout";
       ".exe";
       ".build_bin.stdout";
