@@ -14,3 +14,7 @@ external run_llvm_passes :
   Omlir_bindings.Llvmir_extra.l_l_v_m_target_machine_ref ->
   string ->
   unit = "caml_mlir_run_llvm_passes"
+
+external write_bitcode_to_file :
+  Omlir_bindings.Llvmir.l_l_v_m_module_ref -> string -> unit
+  = "caml_mlir_write_bitcode_to_file"

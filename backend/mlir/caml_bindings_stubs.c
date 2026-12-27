@@ -2,6 +2,7 @@
 #include <caml/fail.h>
 #include <caml/memory.h>
 #include <caml/mlvalues.h>
+#include <llvm-c/BitWriter.h>
 #include <llvm-c/Core.h>
 #include <llvm-c/Error.h>
 #include <llvm-c/Support.h>
@@ -139,5 +140,14 @@ CAMLprim value caml_mlir_run_llvm_passes(value v_module, value v_machine,
     LLVMDisposeErrorMessage(msg);
     caml_failwith_value(v_msg);
   }
+  CAMLreturn(Val_unit);
+}
+
+CAMLprim value caml_mlir_write_bitcode_to_file(value v_module,
+                                               value v_filename) {
+  CAMLparam2(v_module, v_filename);
+  if (LLVMWriteBitcodeToFile((LLVMModuleRef)Nativeint_val(v_module),
+                             String_val(v_filename)) != 0)
+    caml_failwith("MLIR backend: failed to write bitcode file");
   CAMLreturn(Val_unit);
 }
