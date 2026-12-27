@@ -117,11 +117,18 @@ let lower_module ~module_name ocaml_mod =
   escape_symbols std_mod;
   std_mod
 
+let llvm_opt_settings () =
+  let open Omlir_bindings.Llvmir_extra in
+  match !Oxcaml_flags.opt_level with
+  | Set Oclassic -> "default<O1>", LLVMCodeGenLevelLess
+  | Default | Set O2 -> "default<O2>", LLVMCodeGenLevelDefault
+  | Set (O3 | O4) -> "default<O3>", LLVMCodeGenLevelAggressive
+
 (* Same pipeline as the OxCaml LLVM backend: optimise first, then make every
    safepoint explicit so that the fork's AsmPrinter emits the frametable
    ([caml<Module>__frametable], named after the module identifier). *)
-let optimise_and_rewrite_statepoints llvm_mod tm =
-  Caml_bindings.run_llvm_passes llvm_mod tm "default<O2>";
+let optimise_and_rewrite_statepoints llvm_mod tm pass_pipeline =
+  Caml_bindings.run_llvm_passes llvm_mod tm pass_pipeline;
   Caml_bindings.extract_gc_results_early llvm_mod;
   Caml_bindings.run_llvm_passes llvm_mod tm "rewrite-statepoints-for-gc"
 
@@ -137,14 +144,15 @@ let emit_object ~module_name ~output_prefix std_mod =
     ~source_filename:(Filename.basename output_prefix ^ ".ml");
   let triple = Llvm.get_default_target_triple () in
   Llvm.Module.set_target llvm_mod triple;
+  let pass_pipeline, codegen_opt_level = llvm_opt_settings () in
   let tm =
     Llvm.create_target_machine
       (Llvm.get_target_from_triple triple)
-      triple "generic" "" LLVMCodeGenLevelDefault LLVMRelocPIC
-      LLVMCodeModelDefault
+      triple "generic" "" codegen_opt_level LLVMRelocPIC LLVMCodeModelDefault
   in
   Llvm.Module.set_data_layout_from_target_machine llvm_mod tm;
   Llvm.Module.print_to_file llvm_mod (output_prefix ^ ".ll");
-  optimise_and_rewrite_statepoints llvm_mod.raw tm;
+  Caml_bindings.write_bitcode_to_file llvm_mod.raw (output_prefix ^ ".bc");
+  optimise_and_rewrite_statepoints llvm_mod.raw tm pass_pipeline;
   Llvm.target_machine_emit_to_file tm llvm_mod.raw (output_prefix ^ ".o")
     LLVMObjectFile
