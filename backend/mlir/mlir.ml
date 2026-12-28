@@ -1848,6 +1848,7 @@ let item_bound_idents (item : Typedtree.structure_item) =
     List.map
       (fun id -> Value_component, id)
       (Typedtree.let_bound_idents bindings)
+  | Tstr_primitive { val_id; _ } -> [Value_component, val_id]
   | Tstr_module { mb_id = Some id; mb_presence = Mp_present; _ } ->
     [Module_component, id]
   | Tstr_include { incl_type; _ } ->
@@ -1891,14 +1892,14 @@ let compute_layout ~unit_block (impl : Typedtree.implementation) =
         List.iter
           (fun (kind, id) ->
             let key = kind, Ident.name id in
-            let slot =
-              match List.assoc_opt key exported with
-              | Some index
-                when top && Ident.same id (Hashtbl.find last_definitions key) ->
-                { symbol = unit_block; index }
-              | _ -> private_slot ()
-            in
-            Ident.Tbl.add layout.slots id slot)
+            match List.assoc_opt key exported with
+            | Some index
+              when top && Ident.same id (Hashtbl.find last_definitions key) ->
+              Ident.Tbl.add layout.slots id { symbol = unit_block; index }
+            | _ -> (
+              match item.str_desc with
+              | Tstr_primitive _ -> ()
+              | _ -> Ident.Tbl.add layout.slots id (private_slot ())))
           (item_bound_idents item);
         match item.str_desc with
         | Tstr_module { mb_expr = mexpr; _ }
@@ -3310,8 +3311,20 @@ and compile_structure_item st placement ~prefix env fields block
             acc)
       (env, fields)
       (included_components incl_type)
-  | Tstr_primitive _ | Tstr_type _ | Tstr_modtype _ | Tstr_class_type _
-  | Tstr_attribute _ | Tstr_jkind _
+  | Tstr_primitive { val_id; val_val; _ } -> (
+    match placement, val_val.Types.val_kind with
+    | Static layout, Val_prim prim
+      when prim.Primitive.prim_arity > 0 && Ident.Tbl.mem layout.slots val_id ->
+      let alias =
+        synthetic_ident ~loc:error_loc ~ocaml_env:item.str_env val_id
+          val_val.val_type
+      in
+      place_binding Value_component val_id
+        (Primitive (prim, alias))
+        (env, fields)
+    | _ -> env, fields)
+  | Tstr_type _ | Tstr_modtype _ | Tstr_class_type _ | Tstr_attribute _
+  | Tstr_jkind _
   | Tstr_open { open_expr = { mod_desc = Tmod_ident _; _ }; _ } ->
     env, fields
   | Tstr_recmodule _ ->
