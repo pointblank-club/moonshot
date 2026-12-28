@@ -54,3 +54,7 @@ val execute_and_pipe : 'a pass -> 'a -> 'a
 
 (* Remove all hooks registered for [pass] *)
 val clear : 'a pass -> unit
+
+(* Optional LTO link hook for the MLIR backend: given [bc_files], [output_obj],
+   links the bitcode modules into [output_obj]. *)
+val mlir_lto_link : (string list -> string -> unit) option ref

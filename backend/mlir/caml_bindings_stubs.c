@@ -2,12 +2,17 @@
 #include <caml/fail.h>
 #include <caml/memory.h>
 #include <caml/mlvalues.h>
+#include <llvm-c/BitReader.h>
 #include <llvm-c/BitWriter.h>
 #include <llvm-c/Core.h>
 #include <llvm-c/Error.h>
+#include <llvm-c/Linker.h>
 #include <llvm-c/Support.h>
 #include <llvm-c/TargetMachine.h>
 #include <llvm-c/Transforms/PassBuilder.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 extern value mlirContextRegisterOCamlDialect(value v_ctx_ptr);
 
@@ -126,10 +131,14 @@ CAMLprim value caml_mlir_extract_gc_results_early(value v_module) {
 }
 
 CAMLprim value caml_mlir_run_llvm_passes(value v_module, value v_machine,
-                                         value v_passes) {
-  CAMLparam3(v_module, v_machine, v_passes);
+                                         value v_passes,
+                                         value v_inline_threshold) {
+  CAMLparam4(v_module, v_machine, v_passes, v_inline_threshold);
   reserve_call_frames();
   LLVMPassBuilderOptionsRef options = LLVMCreatePassBuilderOptions();
+  if (Is_block(v_inline_threshold))
+    LLVMPassBuilderOptionsSetInlinerThreshold(
+        options, Int_val(Field(v_inline_threshold, 0)));
   LLVMErrorRef err = LLVMRunPasses(
       (LLVMModuleRef)Nativeint_val(v_module), String_val(v_passes),
       (LLVMTargetMachineRef)Nativeint_val(v_machine), options);
@@ -149,5 +158,50 @@ CAMLprim value caml_mlir_write_bitcode_to_file(value v_module,
   if (LLVMWriteBitcodeToFile((LLVMModuleRef)Nativeint_val(v_module),
                              String_val(v_filename)) != 0)
     caml_failwith("MLIR backend: failed to write bitcode file");
+  CAMLreturn(Val_unit);
+}
+
+CAMLprim value caml_mlir_load_bitcode(value v_ctx, value v_filename) {
+  CAMLparam2(v_ctx, v_filename);
+  LLVMMemoryBufferRef buf = NULL;
+  char *err = NULL;
+  if (LLVMCreateMemoryBufferWithContentsOfFile(String_val(v_filename), &buf,
+                                               &err) != 0) {
+    value v_msg = caml_copy_string(err ? err : "failed to read bitcode file");
+    if (err)
+      LLVMDisposeMessage(err);
+    caml_failwith_value(v_msg);
+  }
+  LLVMModuleRef mod = NULL;
+  LLVMBool failed = LLVMParseBitcodeInContext2(
+      (LLVMContextRef)Nativeint_val(v_ctx), buf, &mod);
+  LLVMDisposeMemoryBuffer(buf);
+  if (failed)
+    caml_failwith("MLIR backend: failed to parse bitcode file");
+  CAMLreturn(caml_copy_nativeint((intptr_t)mod));
+}
+
+CAMLprim value caml_mlir_link_modules(value v_dest, value v_src) {
+  CAMLparam2(v_dest, v_src);
+  if (LLVMLinkModules2((LLVMModuleRef)Nativeint_val(v_dest),
+                       (LLVMModuleRef)Nativeint_val(v_src)) != 0)
+    caml_failwith("MLIR backend: failed to link LLVM bitcode modules");
+  CAMLreturn(Val_unit);
+}
+
+CAMLprim value caml_mlir_add_empty_frametable(value v_module, value v_ident) {
+  CAMLparam2(v_module, v_ident);
+  LLVMModuleRef mod = (LLVMModuleRef)Nativeint_val(v_module);
+  LLVMContextRef ctx = LLVMGetModuleContext(mod);
+  const char *ident = String_val(v_ident);
+  size_t sym_len = strlen("caml") + strlen(ident) + strlen("__frametable") + 1;
+  char *sym = malloc(sym_len);
+  snprintf(sym, sym_len, "caml%s__frametable", ident);
+  if (LLVMGetNamedGlobal(mod, sym) == NULL) {
+    LLVMTypeRef i64 = LLVMInt64TypeInContext(ctx);
+    LLVMValueRef g = LLVMAddGlobal(mod, i64, sym);
+    LLVMSetInitializer(g, LLVMConstInt(i64, 0, 0));
+  }
+  free(sym);
   CAMLreturn(Val_unit);
 }
