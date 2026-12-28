@@ -211,7 +211,7 @@ let%expect_test "ref_poly_modify_fast_path_ir" =
 
     @camlRef_poly_modify_fast_path_ir__mlir_block = global [2 x i64] [i64 1792, i64 1]
     @camlRef_poly_modify_fast_path_ir__gc_roots = global [2 x ptr] [ptr @camlRef_poly_modify_fast_path_ir, ptr null]
-    @camlRef_poly_modify_fast_path_ir__set_8_closure_block = global { i64, ptr, i64, ptr } { i64 4087, ptr @caml_curry2, i64 180143985094819847, ptr @camlRef_poly_modify_fast_path_ir__set_8 }
+    @camlRef_poly_modify_fast_path_ir__set_8_closure_block = constant { i64, ptr, i64, ptr } { i64 4087, ptr @caml_curry2, i64 180143985094819847, ptr @camlRef_poly_modify_fast_path_ir__set_8 }
     @camlRef_poly_modify_fast_path_ir__data_begin = global i64 0
     @camlRef_poly_modify_fast_path_ir__data_end = global i64 0
     @camlRef_poly_modify_fast_path_ir__code_begin = global i64 0
