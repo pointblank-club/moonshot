@@ -56,7 +56,7 @@ let%expect_test "ref_basic_ir" =
 
     @camlRef_basic_ir__mlir_block = global [2 x i64] [i64 1792, i64 1]
     @camlRef_basic_ir__gc_roots = global [2 x ptr] [ptr @camlRef_basic_ir, ptr null]
-    @camlRef_basic_ir__test_10_closure_block = global { i64, ptr, i64 } { i64 3063, ptr @camlRef_basic_ir__test_10, i64 108086391056891909 }
+    @camlRef_basic_ir__test_10_closure_block = constant { i64, ptr, i64 } { i64 3063, ptr @camlRef_basic_ir__test_10, i64 108086391056891909 }
     @camlRef_basic_ir__data_begin = global i64 0
     @camlRef_basic_ir__data_end = global i64 0
     @camlRef_basic_ir__code_begin = global i64 0
@@ -211,7 +211,7 @@ let%expect_test "ref_poly_modify_fast_path_ir" =
 
     @camlRef_poly_modify_fast_path_ir__mlir_block = global [2 x i64] [i64 1792, i64 1]
     @camlRef_poly_modify_fast_path_ir__gc_roots = global [2 x ptr] [ptr @camlRef_poly_modify_fast_path_ir, ptr null]
-    @camlRef_poly_modify_fast_path_ir__set_8_closure_block = global { i64, ptr, i64, ptr } { i64 4087, ptr @caml_curry2, i64 180143985094819847, ptr @camlRef_poly_modify_fast_path_ir__set_8 }
+    @camlRef_poly_modify_fast_path_ir__set_8_closure_block = constant { i64, ptr, i64, ptr } { i64 4087, ptr @caml_curry2, i64 180143985094819847, ptr @camlRef_poly_modify_fast_path_ir__set_8 }
     @camlRef_poly_modify_fast_path_ir__data_begin = global i64 0
     @camlRef_poly_modify_fast_path_ir__data_end = global i64 0
     @camlRef_poly_modify_fast_path_ir__code_begin = global i64 0

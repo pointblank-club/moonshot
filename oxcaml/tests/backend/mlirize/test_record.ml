@@ -54,7 +54,7 @@ let%expect_test "record_boxed_ir" =
 
     @camlRecord_boxed_ir__mlir_block = global [2 x i64] [i64 1792, i64 1]
     @camlRecord_boxed_ir__gc_roots = global [2 x ptr] [ptr @camlRecord_boxed_ir, ptr null]
-    @camlRecord_boxed_ir__test_9_closure_block = global { i64, ptr, i64 } { i64 3063, ptr @camlRecord_boxed_ir__test_9, i64 108086391056891909 }
+    @camlRecord_boxed_ir__test_9_closure_block = constant { i64, ptr, i64 } { i64 3063, ptr @camlRecord_boxed_ir__test_9, i64 108086391056891909 }
     @camlRecord_boxed_ir__data_begin = global i64 0
     @camlRecord_boxed_ir__data_end = global i64 0
     @camlRecord_boxed_ir__code_begin = global i64 0

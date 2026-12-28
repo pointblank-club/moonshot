@@ -72,7 +72,7 @@ let%expect_test "while_ir" =
 
     @camlWhile_ir__mlir_block = global [2 x i64] [i64 1792, i64 1]
     @camlWhile_ir__gc_roots = global [2 x ptr] [ptr @camlWhile_ir, ptr null]
-    @camlWhile_ir__test_12_closure_block = global { i64, ptr, i64 } { i64 3063, ptr @camlWhile_ir__test_12, i64 108086391056891909 }
+    @camlWhile_ir__test_12_closure_block = constant { i64, ptr, i64 } { i64 3063, ptr @camlWhile_ir__test_12, i64 108086391056891909 }
     @camlWhile_ir__data_begin = global i64 0
     @camlWhile_ir__data_end = global i64 0
     @camlWhile_ir__code_begin = global i64 0
