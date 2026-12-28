@@ -1253,7 +1253,26 @@ let simple_runtime_primitives =
     "%bswap_native", "caml_nativeint_bswap";
     "%atomic_load", "caml_atomic_load";
     "%atomic_set", "caml_atomic_set";
-    "%atomic_exchange", "caml_atomic_exchange" ]
+    "%atomic_exchange", "caml_atomic_exchange";
+    "%atomic_cas", "caml_atomic_cas";
+    "%atomic_compare_exchange", "caml_atomic_compare_exchange";
+    "%atomic_fetch_add", "caml_atomic_fetch_add";
+    "%atomic_add", "caml_atomic_add";
+    "%atomic_sub", "caml_atomic_sub";
+    "%atomic_land", "caml_atomic_land";
+    "%atomic_lor", "caml_atomic_lor";
+    "%atomic_lxor", "caml_atomic_lxor";
+    "%atomic_load_field", "caml_atomic_load_field";
+    "%atomic_set_field", "caml_atomic_set_field";
+    "%atomic_exchange_field", "caml_atomic_exchange_field";
+    "%atomic_cas_field", "caml_atomic_cas_field";
+    "%atomic_compare_exchange_field", "caml_atomic_compare_exchange_field";
+    "%atomic_fetch_add_field", "caml_atomic_fetch_add_field";
+    "%atomic_add_field", "caml_atomic_add_field";
+    "%atomic_sub_field", "caml_atomic_sub_field";
+    "%atomic_land_field", "caml_atomic_land_field";
+    "%atomic_lor_field", "caml_atomic_lor_field";
+    "%atomic_lxor_field", "caml_atomic_lxor_field" ]
 
 (* Bigarray accesses, through the runtime functions native code calls when the
    kind or layout of the bigarray is not known statically. *)
@@ -1316,7 +1335,8 @@ let constant_primitives =
     "%ostype_cygwin", Bool.to_int (String.equal Sys.os_type "Cygwin");
     "%backend_type", 0;
     "%arch_amd64", Bool.to_int (String.equal Config.architecture "amd64");
-    "%arch_arm64", Bool.to_int (String.equal Config.architecture "arm64") ]
+    "%arch_arm64", Bool.to_int (String.equal Config.architecture "arm64");
+    "%runtime5", Bool.to_int Config.runtime5 ]
 
 let is_value_repr = function
   | _, Primitive.Same_as_ocaml_repr sort ->
@@ -2405,6 +2425,12 @@ and compile_primitive st env block (expr : Typedtree.expression) prim
     | "%obj_is_int", [value] ->
       create_is_int builder loc block
         (create_coerce builder loc block value (ocaml_value_type ctx))
+    | "%obj_size", [value] ->
+      array_length st loc block Generic_array
+        (create_coerce builder loc block value (ocaml_array_type ctx))
+    | "%raise_with_backtrace", [exn; bt] ->
+      ignore (runtime "caml_restore_raw_backtrace" [exn; bt] : Value.t);
+      create_raise st loc block ~kind:"reraise" exn result_type
     | ("%field0" | "%field0_immut"), [value] ->
       field_get st loc block value 0 result_type
     | ("%field1" | "%field1_immut"), [value] ->
