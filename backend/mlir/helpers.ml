@@ -746,16 +746,49 @@ let unbox_if_ptr builder loc v =
 
 (* Storing a value that may be a pointer goes through the write barrier:
    [caml_initialize] for the first write of a field, [caml_modify] otherwise.
-   Words statically known to be immediates or raw data are stored directly. *)
+   For [caml_modify], immediates are stored directly without entering the
+   runtime. Words statically known to be immediates or raw data are stored
+   directly without a tag check. *)
 let store_field ?(initialize = false) state builder loc ~addr ~value =
   let ctx = OpBuilder.get_context builder in
   if Type.equal (Value.get_type value) (llvm_value_type ctx)
   then
-    ignore
-      (call_c state builder loc
-         ~symbol:(if initialize then "caml_initialize" else "caml_modify")
-         ~args:[addr; value] ~result_type:(Type.i64 ctx)
-        : Value.t)
+    if initialize
+    then
+      ignore
+        (call_c state builder loc ~symbol:"caml_initialize" ~args:[addr; value]
+           ~result_type:(Type.i64 ctx)
+          : Value.t)
+    else (
+      let i64 = Type.i64 ctx in
+      let word = value_to_int builder loc value in
+      let tag_bit =
+        Llvm_ops.And_op.create_value builder ~lhs:word
+          ~rhs:(llvm_i64_const builder loc 1L)
+          ~result_type:i64 loc
+      in
+      let is_imm =
+        Llvm_ops.Icmp_op.create_value builder
+          ~predicate:(OpBuilder.get_i64_integer_attr builder 1L (* ne *))
+          ~lhs:tag_bit
+          ~rhs:(llvm_i64_const builder loc 0L)
+          ~result_type:(Type.i1 ctx) loc
+      in
+      let imm_bb = append_block builder loc in
+      let ptr_bb = append_block builder loc in
+      let cont_bb = append_block builder loc in
+      create_llvm_cond_br builder loc ~cond:is_imm ~true_dest:imm_bb
+        ~true_operands:[] ~false_dest:ptr_bb ~false_operands:[];
+      OpBuilder.set_insertion_point_to_end builder imm_bb;
+      create_llvm_store builder loc ~value ~addr;
+      create_llvm_br builder loc ~dest:cont_bb ~operands:[];
+      OpBuilder.set_insertion_point_to_end builder ptr_bb;
+      ignore
+        (call_c state builder loc ~symbol:"caml_modify" ~args:[addr; value]
+           ~result_type:i64
+          : Value.t);
+      create_llvm_br builder loc ~dest:cont_bb ~operands:[];
+      OpBuilder.set_insertion_point_to_end builder cont_bb)
   else create_llvm_store builder loc ~value ~addr
 
 type raise_kind =
