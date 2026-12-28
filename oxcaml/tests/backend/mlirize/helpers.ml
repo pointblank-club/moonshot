@@ -20,6 +20,7 @@ let read_file path =
 let clean_temp_files prefix =
   let extensions =
     [ ".ml";
+      ".mli";
       ".o";
       "_helpers.c";
       "_helpers.o";
@@ -75,15 +76,26 @@ let clean_llvm content =
   in
   String.concat "\n" filtered
 
-let test_compile_impl ~cleanup ~stdlib ~name ~code =
+let test_compile_impl ~cleanup ~stdlib ~mli ~name ~code =
   let ocamlopt = find_ocamlopt () in
   let ocamllib = find_ocamllib () in
   let prefix = name in
   clean_temp_files prefix;
   (* Write source *)
+  Option.iter
+    (fun intf ->
+      let oc = open_out (prefix ^ ".mli") in
+      output_string oc intf;
+      close_out oc)
+    mli;
   let oc = open_out (prefix ^ ".ml") in
   output_string oc code;
   close_out oc;
+  let sources =
+    match mli with
+    | Some _ -> Printf.sprintf "%s.mli %s.ml" prefix prefix
+    | None -> prefix ^ ".ml"
+  in
   (* Tests run in parallel, so each compiles its own copy of the C helpers. *)
   let oc = open_out (prefix ^ "_helpers.c") in
   output_string oc (read_file "helpers.c");
@@ -94,13 +106,13 @@ let test_compile_impl ~cleanup ~stdlib ~name ~code =
     then
       Printf.sprintf
         "env OCAML_COLOR=never OXCAML_TEST=1 %s -nostdlib -I %s -mlir-backend \
-         -ccopt -I%s -c %s.ml %s_helpers.c > %s.stdout 2>&1"
-        ocamlopt (find_stdlib ()) ocamllib prefix prefix prefix
+         -ccopt -I%s -c %s %s_helpers.c > %s.stdout 2>&1"
+        ocamlopt (find_stdlib ()) ocamllib sources prefix prefix
     else
       Printf.sprintf
         "env OCAML_COLOR=never OXCAML_TEST=1 %s -nostdlib -nopervasives \
-         -mlir-backend -ccopt -I%s -c %s.ml %s_helpers.c > %s.stdout 2>&1"
-        ocamlopt ocamllib prefix prefix prefix
+         -mlir-backend -ccopt -I%s -c %s %s_helpers.c > %s.stdout 2>&1"
+        ocamlopt ocamllib sources prefix prefix
   in
   let exit_status = Sys.command cmd in
   (* Print compiler stdout *)
@@ -125,10 +137,13 @@ let test_compile_impl ~cleanup ~stdlib ~name ~code =
   { exit_status; stdout; run_stdout = ""; mlir; std_mlir; llvm }
 
 let test_compile ~name ~code =
-  test_compile_impl ~cleanup:true ~stdlib:false ~name ~code
+  test_compile_impl ~cleanup:true ~stdlib:false ~mli:None ~name ~code
+
+let test_compile_mli ~name ~mli ~code =
+  test_compile_impl ~cleanup:true ~stdlib:false ~mli:(Some mli) ~name ~code
 
 let test_compile_stdlib ~name ~code =
-  test_compile_impl ~cleanup:true ~stdlib:true ~name ~code
+  test_compile_impl ~cleanup:true ~stdlib:true ~mli:None ~name ~code
 
 (* Links against the real runtime and standard library, so the program runs with
    the actual garbage collector and exception mechanism. *)
@@ -167,10 +182,11 @@ let run_compiled t ~name =
 
 let test_compile_and_run ~name ~code =
   run_compiled ~name
-    (test_compile_impl ~cleanup:false ~stdlib:false ~name ~code)
+    (test_compile_impl ~cleanup:false ~stdlib:false ~mli:None ~name ~code)
 
 let test_compile_and_run_stdlib ~name ~code =
-  run_compiled ~name (test_compile_impl ~cleanup:false ~stdlib:true ~name ~code)
+  run_compiled ~name
+    (test_compile_impl ~cleanup:false ~stdlib:true ~mli:None ~name ~code)
 
 let verify_build_stdout t =
   if t.exit_status <> 0
