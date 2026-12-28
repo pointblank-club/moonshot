@@ -2,9 +2,6 @@
 #include <caml/fail.h>
 #include <caml/memory.h>
 #include <caml/mlvalues.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <llvm-c/BitReader.h>
 #include <llvm-c/BitWriter.h>
 #include <llvm-c/Core.h>
@@ -13,6 +10,9 @@
 #include <llvm-c/Support.h>
 #include <llvm-c/TargetMachine.h>
 #include <llvm-c/Transforms/PassBuilder.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 extern value mlirContextRegisterOCamlDialect(value v_ctx_ptr);
 
@@ -173,9 +173,8 @@ CAMLprim value caml_mlir_load_bitcode(value v_ctx, value v_filename) {
     caml_failwith_value(v_msg);
   }
   LLVMModuleRef mod = NULL;
-  LLVMBool failed =
-      LLVMParseBitcodeInContext2((LLVMContextRef)Nativeint_val(v_ctx), buf,
-                                 &mod);
+  LLVMBool failed = LLVMParseBitcodeInContext2(
+      (LLVMContextRef)Nativeint_val(v_ctx), buf, &mod);
   LLVMDisposeMemoryBuffer(buf);
   if (failed)
     caml_failwith("MLIR backend: failed to parse bitcode file");

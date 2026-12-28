@@ -132,8 +132,8 @@ let llvm_opt_settings () =
 (* Same pipeline as the OxCaml LLVM backend: optimise first, then make every
    safepoint explicit so that the fork's AsmPrinter emits the frametable
    ([caml<Module>__frametable], named after the module identifier). *)
-let optimise_and_rewrite_statepoints llvm_mod tm pass_pipeline
-    ~inline_threshold =
+let optimise_and_rewrite_statepoints llvm_mod tm pass_pipeline ~inline_threshold
+    =
   Caml_bindings.run_llvm_passes llvm_mod tm pass_pipeline inline_threshold;
   Caml_bindings.extract_gc_results_early llvm_mod;
   Caml_bindings.run_llvm_passes llvm_mod tm "rewrite-statepoints-for-gc" None
@@ -150,7 +150,9 @@ let emit_object ~module_name ~output_prefix std_mod =
     ~source_filename:(Filename.basename output_prefix ^ ".ml");
   let triple = Llvm.get_default_target_triple () in
   Llvm.Module.set_target llvm_mod triple;
-  let pass_pipeline, codegen_opt_level, inline_threshold = llvm_opt_settings () in
+  let pass_pipeline, codegen_opt_level, inline_threshold =
+    llvm_opt_settings ()
+  in
   let tm =
     Llvm.create_target_machine
       (Llvm.get_target_from_triple triple)
