@@ -115,3 +115,64 @@ let%expect_test "qualified_primitives" =
   in
   verify_stdout t;
   [%expect {| 9 |}]
+
+let%expect_test "exported_primitives" =
+  let name = "exported_primitives" in
+  let ocamlopt = find_ocamlopt () in
+  let oc = open_out (name ^ ".mli") in
+  output_string oc
+    {|
+    val add : int -> int -> int
+    val make : int -> 'a -> 'a array
+  |};
+  close_out oc;
+  let oc = open_out (name ^ ".ml") in
+  output_string oc
+    {|
+    external add : int -> int -> int = "%addint"
+    external make : int -> 'a -> 'a array = "caml_array_make"
+  |};
+  close_out oc;
+  let cmd =
+    Printf.sprintf
+      "env OCAML_COLOR=never OXCAML_TEST=1 %s -nostdlib -nopervasives \
+       -mlir-backend -c %s.mli %s.ml > %s.stdout 2>&1"
+      ocamlopt name name name
+  in
+  let exit_status = Sys.command cmd in
+  assert (exit_status = 0);
+  print_string (read_file (name ^ ".mlir"));
+  Sys.remove (name ^ ".mli");
+  clean_temp_files name;
+  [%expect
+    {|
+    #loc1 = loc("exported_primitives.ml":2:5)
+    #loc2 = loc("exported_primitives.ml":3:5)
+    ocaml.module @Exported_primitives {
+      ocaml.module_block "camlExported_primitives"(2), "camlExported_primitives__mlir_private"(0) loc(#loc)
+      ocaml.entry {
+        %0 = ocaml.closure_symbol "camlExported_primitives__%addint_10_closure" : !ocaml.closure loc(#loc1)
+        %1 = ocaml.coerce %0 : !ocaml.closure -> !ocaml.value loc(#loc1)
+        %2 = ocaml.global "camlExported_primitives" : !ocaml.value loc(#loc1)
+        %3 = ocaml.block_set %2[0] = %1 {initialize} : !ocaml.value, !ocaml.value -> !ocaml.unit loc(#loc1)
+        %4 = ocaml.closure_symbol "camlExported_primitives__caml_array_make_14_closure" : !ocaml.closure loc(#loc2)
+        %5 = ocaml.coerce %4 : !ocaml.closure -> !ocaml.value loc(#loc2)
+        %6 = ocaml.global "camlExported_primitives" : !ocaml.value loc(#loc2)
+        %7 = ocaml.block_set %6[1] = %5 {initialize} : !ocaml.value, !ocaml.value -> !ocaml.unit loc(#loc2)
+      } loc(#loc)
+      ocaml.function @"camlExported_primitives__%addint_10"("camlExported_primitives__%addint_10") : (!ocaml.int, !ocaml.int) -> !ocaml.int {
+      ^bb0(%arg0: !ocaml.int loc("exported_primitives.ml":2:5), %arg1: !ocaml.int loc("exported_primitives.ml":2:5)):
+        %0 = ocaml.binop "+" %arg0, %arg1 : !ocaml.int, !ocaml.int -> !ocaml.int loc(#loc1)
+        ocaml.return %0 : !ocaml.int loc(#loc1)
+      } loc(#loc1)
+      ocaml.static_closure "camlExported_primitives__%addint_10_closure" = "camlExported_primitives__%addint_10" loc(#loc1)
+      ocaml.function @camlExported_primitives__caml_array_make_14("camlExported_primitives__caml_array_make_14") : (!ocaml.int, !ocaml.value) -> !ocaml.array {
+      ^bb0(%arg0: !ocaml.int loc("exported_primitives.ml":3:5), %arg1: !ocaml.value loc("exported_primitives.ml":3:5)):
+        %0 = ocaml.extern_call @caml_array_make(%arg0, %arg1) : (!ocaml.int, !ocaml.value) -> !ocaml.array loc(#loc2)
+        ocaml.return %0 : !ocaml.array loc(#loc2)
+      } loc(#loc2)
+      ocaml.extern @caml_array_make {target = "caml_array_make"} : (!ocaml.int, !ocaml.value) -> !ocaml.array loc(#loc2)
+      ocaml.static_closure "camlExported_primitives__caml_array_make_14_closure" = "camlExported_primitives__caml_array_make_14" loc(#loc2)
+    } loc(#loc)
+    #loc = loc(unknown)
+    |}]
