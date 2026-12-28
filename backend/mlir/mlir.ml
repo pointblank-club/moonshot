@@ -1250,7 +1250,10 @@ let simple_runtime_primitives =
     "%bswap16", "caml_bswap16";
     "%bswap_int32", "caml_int32_bswap";
     "%bswap_int64", "caml_int64_bswap";
-    "%bswap_native", "caml_nativeint_bswap" ]
+    "%bswap_native", "caml_nativeint_bswap";
+    "%atomic_load", "caml_atomic_load";
+    "%atomic_set", "caml_atomic_set";
+    "%atomic_exchange", "caml_atomic_exchange" ]
 
 (* Bigarray accesses, through the runtime functions native code calls when the
    kind or layout of the bigarray is not known statically. *)
