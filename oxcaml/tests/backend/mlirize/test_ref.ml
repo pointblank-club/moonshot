@@ -204,7 +204,8 @@ let%expect_test "ref_poly_modify_fast_path_ir" =
   |}
   in
   verify_llvm t;
-  [%expect {|
+  [%expect
+    {|
     ; ModuleID = 'Ref_poly_modify_fast_path_ir'
     source_filename = "ref_poly_modify_fast_path_ir.ml"
 

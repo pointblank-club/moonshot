@@ -752,14 +752,14 @@ let unbox_if_ptr builder loc v =
 let store_field ?(initialize = false) state builder loc ~addr ~value =
   let ctx = OpBuilder.get_context builder in
   if Type.equal (Value.get_type value) (llvm_value_type ctx)
-  then
+  then (
     if initialize
     then
       ignore
         (call_c state builder loc ~symbol:"caml_initialize" ~args:[addr; value]
            ~result_type:(Type.i64 ctx)
           : Value.t)
-    else (
+    else
       let i64 = Type.i64 ctx in
       let word = value_to_int builder loc value in
       let tag_bit =
