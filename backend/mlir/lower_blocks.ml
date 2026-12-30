@@ -204,6 +204,68 @@ module Record_set_op : PATTERN = struct
       env
 end
 
+module Box_int64_op : PATTERN = struct
+  let op_name = "ocaml.box_int64"
+
+  let lower ctx loc op env =
+    let builder = ctx.builder in
+    let value = Value_map.find (Operation.get_operand op 0) env in
+    let mlir_ctx = OpBuilder.get_context builder in
+    let boxed =
+      call_c ctx.state builder loc ~symbol:"caml_copy_int64" ~args:[value]
+        ~result_type:(llvm_value_type mlir_ctx)
+    in
+    Value_map.add (Operation.get_result op 0) boxed env
+end
+
+module Unbox_int64_op : PATTERN = struct
+  let op_name = "ocaml.unbox_int64"
+
+  let lower ctx loc op env =
+    let builder = ctx.builder in
+    let value = Value_map.find (Operation.get_operand op 0) env in
+    let mlir_ctx = OpBuilder.get_context builder in
+    let i64 = Type.i64 mlir_ctx in
+    let payload =
+      llvm_gep_const builder loc ~elem_type:i64 ~base:value ~index:1
+    in
+    let loaded = create_llvm_load builder loc ~addr:payload ~result_type:i64 in
+    Value_map.add (Operation.get_result op 0) loaded env
+end
+
+module Get_idx_int64_op : PATTERN = struct
+  let op_name = "ocaml.get_idx_int64"
+
+  let lower ctx loc op env =
+    let builder = ctx.builder in
+    let base = Value_map.find (Operation.get_operand op 0) env in
+    let offset = Value_map.find (Operation.get_operand op 1) env in
+    let mlir_ctx = OpBuilder.get_context builder in
+    let i8 = Type.i8 mlir_ctx in
+    let i64 = Type.i64 mlir_ctx in
+    let addr = llvm_gep_dynamic builder loc ~elem_type:i8 ~base ~index:offset in
+    let loaded = create_llvm_load builder loc ~addr ~result_type:i64 in
+    Value_map.add (Operation.get_result op 0) loaded env
+end
+
+module Set_idx_int64_op : PATTERN = struct
+  let op_name = "ocaml.set_idx_int64"
+
+  let lower ctx loc op env =
+    let builder = ctx.builder in
+    let base = Value_map.find (Operation.get_operand op 0) env in
+    let offset = Value_map.find (Operation.get_operand op 1) env in
+    let value = Value_map.find (Operation.get_operand op 2) env in
+    let mlir_ctx = OpBuilder.get_context builder in
+    let i8 = Type.i8 mlir_ctx in
+    let addr = llvm_gep_dynamic builder loc ~elem_type:i8 ~base ~index:offset in
+    create_llvm_store builder loc ~value ~addr;
+    Value_map.add
+      (Operation.get_result op 0)
+      (llvm_i64_const builder loc 1L)
+      env
+end
+
 let patterns : (module PATTERN) list =
   [ (module Alloc_array_op);
     (module Alloc_record_op);
@@ -215,4 +277,8 @@ let patterns : (module PATTERN) list =
     (module Float_array_set_op);
     (module Float_array_length_op);
     (module Record_get_op);
-    (module Record_set_op) ]
+    (module Record_set_op);
+    (module Box_int64_op);
+    (module Unbox_int64_op);
+    (module Get_idx_int64_op);
+    (module Set_idx_int64_op) ]

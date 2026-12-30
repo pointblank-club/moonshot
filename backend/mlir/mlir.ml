@@ -366,6 +366,8 @@ and map_constr env ctx ty path args =
   then ocaml_float_array_type ctx
   else if is Predef.path_lexing_position
   then ocaml_record_type ctx
+  else if is Predef.path_unboxed_int64
+  then Ocaml_ops.int64_u_type ctx
   else if is Predef.path_array
   then
     match args with
@@ -2441,6 +2443,36 @@ and compile_primitive st env block (expr : Typedtree.expression) prim
     | "%obj_size", [value] ->
       array_length st loc block Generic_array
         (create_coerce builder loc block value (ocaml_array_type ctx))
+    | "%box_int64", [value] ->
+      with_block builder block (fun () ->
+          Ocaml_ops.Box_int64_op.create_value builder
+            ~value:
+              (create_coerce builder loc block value
+                 (Ocaml_ops.int64_u_type ctx))
+            ~result_type:(ocaml_value_type ctx) loc)
+    | "%unbox_int64", [value] ->
+      with_block builder block (fun () ->
+          Ocaml_ops.Unbox_int64_op.create_value builder
+            ~value:
+              (create_coerce builder loc block value (ocaml_value_type ctx))
+            ~result_type:(Ocaml_ops.int64_u_type ctx)
+            loc)
+    | "%get_idx", [base; offset]
+      when Type.equal (Value.get_type offset) (Ocaml_ops.int64_u_type ctx)
+           && Type.equal result_type (Ocaml_ops.int64_u_type ctx) ->
+      with_block builder block (fun () ->
+          Ocaml_ops.Get_idx_int64_op.create_value builder
+            ~base:(create_coerce builder loc block base (ocaml_value_type ctx))
+            ~offset
+            ~result_type:(Ocaml_ops.int64_u_type ctx)
+            loc)
+    | "%set_idx", [base; offset; value]
+      when Type.equal (Value.get_type offset) (Ocaml_ops.int64_u_type ctx)
+           && Type.equal (Value.get_type value) (Ocaml_ops.int64_u_type ctx) ->
+      with_block builder block (fun () ->
+          Ocaml_ops.Set_idx_int64_op.create_value builder
+            ~base:(create_coerce builder loc block base (ocaml_value_type ctx))
+            ~offset ~value ~result_type:(ocaml_unit_type ctx) loc)
     | "%raise_with_backtrace", [exn; bt] ->
       ignore (runtime "caml_restore_raw_backtrace" [exn; bt] : Value.t);
       create_raise st loc block ~kind:"reraise" exn result_type
