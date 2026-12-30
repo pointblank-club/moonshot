@@ -873,3 +873,16 @@ module Set_idx_int64_op = struct
       (create builder ~base ~offset ~value ~result_type loc)
       0
 end
+
+module Cpu_relax_op = struct
+  let create builder ~result_type loc =
+    let attrs = [] in
+    let operands = [] in
+    let results = List.concat [[result_type]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.cpu_relax" loc
+
+  let create_value builder ~result_type loc =
+    Omlir.Operation.get_result (create builder ~result_type loc) 0
+end

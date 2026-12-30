@@ -2401,6 +2401,10 @@ and compile_primitive st env block (expr : Typedtree.expression) prim
         [value] ) ->
       create_coerce builder loc block value result_type
     | ("%ignore" | "%poll"), _ -> create_unit builder loc block
+    | "%cpu_relax", _ ->
+      with_block builder block (fun () ->
+          Ocaml_ops.Cpu_relax_op.create_value builder
+            ~result_type:(ocaml_unit_type ctx) loc)
     | _, [lhs; rhs] when List.mem_assoc name int_binops ->
       create_binop builder loc block (List.assoc name int_binops) lhs rhs
     | _, [lhs; rhs] when List.mem_assoc name float_binops ->

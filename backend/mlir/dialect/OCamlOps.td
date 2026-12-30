@@ -498,4 +498,10 @@ def SetIdxInt64Op : OCaml_Op<"set_idx_int64"> {
   let assemblyFormat =
       "$base `[` $offset `]` `=` $value attr-dict `:` type($base) `,` type($offset) `,` type($value) `->` type($result)";
 }
+
+def CpuRelaxOp : OCaml_Op<"cpu_relax"> {
+  let summary = "Emits a CPU spin-wait hint (pause on x86-64, yield on arm64)";
+  let results = (outs UnitType:$result);
+  let assemblyFormat = "attr-dict `:` type($result)";
+}
 #endif // OCAML_OPS
