@@ -1876,10 +1876,15 @@ let item_bound_idents (item : Typedtree.structure_item) =
       (fun id -> Value_component, id)
       (Typedtree.let_bound_idents bindings)
   | Tstr_primitive { val_id; _ } -> [Value_component, val_id]
-  | Tstr_module { mb_id = Some id; mb_presence = Mp_present; _ } ->
-    [Module_component, id]
+  | Tstr_module { mb_id = Some id; _ } -> [Module_component, id]
   | Tstr_include { incl_type; _ } ->
     List.map snd (included_components incl_type)
+    @ List.filter_map
+        (function
+          | Types.Sig_value (id, { Types.val_kind = Val_prim _; _ }, _) ->
+            Some (Value_component, id)
+          | _ -> None)
+        incl_type
   | Tstr_exception { tyexn_constructor = ext; _ } ->
     [Extension_component, ext.ext_id]
   | Tstr_typext { tyext_constructors; _ } ->
@@ -1926,6 +1931,12 @@ let compute_layout ~unit_block (impl : Typedtree.implementation) =
             | _ -> (
               match item.str_desc with
               | Tstr_primitive _ -> ()
+              | Tstr_include { incl_type; _ }
+                when not
+                       (List.exists
+                          (fun (_, (_, rid)) -> Ident.same id rid)
+                          (included_components incl_type)) ->
+                ()
               | _ -> Ident.Tbl.add layout.slots id (private_slot ())))
           (item_bound_idents item);
         match item.str_desc with
@@ -3342,7 +3353,14 @@ and compile_structure_item st placement ~prefix env fields block
     define_extension (env, fields) ext
   | Tstr_typext { tyext_constructors; _ } ->
     List.fold_left define_extension (env, fields) tyext_constructors
-  | Tstr_module { mb_presence = Mp_absent; _ } -> env, fields
+  | Tstr_module { mb_id = Some id; mb_presence = Mp_absent; _ }
+    when match placement with
+         | Static layout -> (
+           match Ident.Tbl.find_opt layout.slots id with
+           | Some slot -> slot.symbol <> layout.unit_block
+           | None -> true)
+         | Dynamic -> true ->
+    env, fields
   | Tstr_module { mb_id; mb_expr; _ } -> (
     let prefix =
       Option.map
@@ -3364,16 +3382,31 @@ and compile_structure_item st placement ~prefix env fields block
     let value, module_fields =
       compile_module st placement ~prefix env block incl_mod
     in
+    let acc =
+      List.fold_left
+        (fun acc (pos, (kind, id)) ->
+          match List.assoc_opt (kind, Ident.name id) module_fields with
+          | Some binding -> place_binding kind id binding acc
+          | None ->
+            place_value kind id
+              (create_block_get builder loc block value pos value_type)
+              acc)
+        (env, fields)
+        (included_components incl_type)
+    in
     List.fold_left
-      (fun acc (pos, (kind, id)) ->
-        match List.assoc_opt (kind, Ident.name id) module_fields with
-        | Some binding -> place_binding kind id binding acc
-        | None ->
-          place_value kind id
-            (create_block_get builder loc block value pos value_type)
-            acc)
-      (env, fields)
-      (included_components incl_type)
+      (fun acc sg_item ->
+        match placement, sg_item with
+        | ( Static layout,
+            Types.Sig_value
+              (id, { Types.val_kind = Val_prim prim; val_type; _ }, _) )
+          when prim.Primitive.prim_arity > 0 && Ident.Tbl.mem layout.slots id ->
+          let alias =
+            synthetic_ident ~loc:error_loc ~ocaml_env:item.str_env id val_type
+          in
+          place_binding Value_component id (Primitive (prim, alias)) acc
+        | _ -> acc)
+      acc incl_type
   | Tstr_primitive { val_id; val_val; _ } -> (
     match placement, val_val.Types.val_kind with
     | Static layout, Val_prim prim
