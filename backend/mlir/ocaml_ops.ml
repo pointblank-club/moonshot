@@ -261,6 +261,48 @@ module Block_set_op = struct
       0
 end
 
+module Bytes_get_op = struct
+  let create builder ~bytes ~index loc =
+    let ctx = Omlir.Builders.OpBuilder.get_context builder in
+    let attrs = [] in
+    let operands = List.concat [[bytes]; [index]] in
+    let results = List.concat [[int_type ctx]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.bytes_get" loc
+
+  let create_value builder ~bytes ~index loc =
+    Omlir.Operation.get_result (create builder ~bytes ~index loc) 0
+end
+
+module Bytes_len_op = struct
+  let create builder ~bytes loc =
+    let ctx = Omlir.Builders.OpBuilder.get_context builder in
+    let attrs = [] in
+    let operands = List.concat [[bytes]] in
+    let results = List.concat [[int_type ctx]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.bytes_length" loc
+
+  let create_value builder ~bytes loc =
+    Omlir.Operation.get_result (create builder ~bytes loc) 0
+end
+
+module Bytes_set_op = struct
+  let create builder ~bytes ~index ~value loc =
+    let ctx = Omlir.Builders.OpBuilder.get_context builder in
+    let attrs = [] in
+    let operands = List.concat [[bytes]; [index]; [value]] in
+    let results = List.concat [[unit_type ctx]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.bytes_set" loc
+
+  let create_value builder ~bytes ~index ~value loc =
+    Omlir.Operation.get_result (create builder ~bytes ~index ~value loc) 0
+end
+
 module Call_op = struct
   let create builder ?module_name ~function_name ~mangled_name ~args
       ~result_type loc =

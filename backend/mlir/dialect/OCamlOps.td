@@ -274,6 +274,30 @@ def FloatArrayLenOp : OCaml_Op<"float_array_length"> {
       "$array attr-dict `:` type($array) `->` type($result)";
 }
 
+def BytesGetOp : OCaml_Op<"bytes_get"> {
+  let summary = "Gets an unsigned byte from an OCaml string or bytes block";
+  let arguments = (ins Ocaml_Type:$bytes, IntType:$index);
+  let results = (outs IntType:$result);
+  let assemblyFormat =
+      "$bytes `[` $index `]` attr-dict `:` type($bytes) `,` type($index) `->` type($result)";
+}
+
+def BytesSetOp : OCaml_Op<"bytes_set"> {
+  let summary = "Sets a byte in an OCaml bytes block";
+  let arguments = (ins Ocaml_Type:$bytes, IntType:$index, IntType:$value);
+  let results = (outs UnitType:$result);
+  let assemblyFormat =
+      "$bytes `[` $index `]` `=` $value attr-dict `:` type($bytes) `,` type($index) `,` type($value) `->` type($result)";
+}
+
+def BytesLenOp : OCaml_Op<"bytes_length"> {
+  let summary = "Gets the length of an OCaml string or bytes block as a tagged int";
+  let arguments = (ins Ocaml_Type:$bytes);
+  let results = (outs IntType:$result);
+  let assemblyFormat =
+      "$bytes attr-dict `:` type($bytes) `->` type($result)";
+}
+
 def YieldOp : OCaml_Op<"yield", [Terminator, ReturnLike]> {
   let summary = "Yield a value from an if-then-else branch region";
   let arguments = (ins AnyType:$value);
