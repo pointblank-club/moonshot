@@ -364,6 +364,8 @@ and map_constr env ctx ty path args =
   then ocaml_unit_type ctx
   else if is Predef.path_floatarray
   then ocaml_float_array_type ctx
+  else if is Predef.path_lexing_position
+  then ocaml_record_type ctx
   else if is Predef.path_array
   then
     match args with
