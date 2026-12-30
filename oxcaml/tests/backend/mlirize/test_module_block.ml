@@ -180,8 +180,7 @@ let%expect_test "exported_primitives" =
 let%expect_test "reexported_module_alias" =
   let t =
     test_compile_mli ~name:"reexported_module_alias"
-      ~mli:
-        {|
+      ~mli:{|
     module Alias : sig
       val f : int -> int
     end
@@ -195,7 +194,8 @@ let%expect_test "reexported_module_alias" =
   |}
   in
   verify_mlir t;
-  [%expect {|
+  [%expect
+    {|
     #loc6 = loc("reexported_module_alias.ml":3:17)
     ocaml.module @Reexported_module_alias {
       ocaml.module_block "camlReexported_module_alias"(1), "camlReexported_module_alias__mlir_private"(2) loc(#loc)
@@ -246,7 +246,8 @@ let%expect_test "included_primitive" =
   |}
   in
   verify_mlir t;
-  [%expect {|
+  [%expect
+    {|
     #loc4 = loc("included_primitive.ml":6:5)
     ocaml.module @Included_primitive {
       ocaml.module_block "camlIncluded_primitive"(2), "camlIncluded_primitive__mlir_private"(1) loc(#loc)
