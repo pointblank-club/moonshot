@@ -266,6 +266,22 @@ module Set_idx_int64_op : PATTERN = struct
       env
 end
 
+module Cpu_relax_op : PATTERN = struct
+  let op_name = "ocaml.cpu_relax"
+
+  let lower ctx loc op env =
+    let asm =
+      if String.equal Config.architecture "arm64" then "yield" else "pause"
+    in
+    ignore
+      (inline_asm ctx.builder loc ~asm ~constraints:"" ~operands:[] ~results:[]
+        : Operation.t);
+    Value_map.add
+      (Operation.get_result op 0)
+      (llvm_i64_const ctx.builder loc 1L)
+      env
+end
+
 let patterns : (module PATTERN) list =
   [ (module Alloc_array_op);
     (module Alloc_record_op);
@@ -281,4 +297,5 @@ let patterns : (module PATTERN) list =
     (module Box_int64_op);
     (module Unbox_int64_op);
     (module Get_idx_int64_op);
-    (module Set_idx_int64_op) ]
+    (module Set_idx_int64_op);
+    (module Cpu_relax_op) ]
