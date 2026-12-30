@@ -26,7 +26,10 @@ let is_immediate_type ctx ty =
   || Type.equal ty (Ocaml_ops.unit_type ctx)
 
 let convert_type ctx ty =
-  if is_immediate_type ctx ty || Type.equal ty (Type.i64 ctx)
+  if
+    is_immediate_type ctx ty
+    || Type.equal ty (Type.i64 ctx)
+    || Type.equal ty (Ocaml_ops.int64_u_type ctx)
   then Type.i64 ctx
   else if Type.equal ty (Type.f64 ctx)
   then ty

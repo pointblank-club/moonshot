@@ -468,4 +468,34 @@ def RaiseOp : OCaml_Op<"raise"> {
   let assemblyFormat =
       "$kind $exn attr-dict `:` type($exn) `->` type($result)";
 }
+
+def BoxInt64Op : OCaml_Op<"box_int64"> {
+  let summary = "Boxes an unboxed int64# into a custom int64 block";
+  let arguments = (ins Int64UType:$value);
+  let results = (outs ValueType:$result);
+  let assemblyFormat = "$value attr-dict `:` type($value) `->` type($result)";
+}
+
+def UnboxInt64Op : OCaml_Op<"unbox_int64", [Pure]> {
+  let summary = "Unboxes a boxed int64 custom block to int64#";
+  let arguments = (ins ValueType:$value);
+  let results = (outs Int64UType:$result);
+  let assemblyFormat = "$value attr-dict `:` type($value) `->` type($result)";
+}
+
+def GetIdxInt64Op : OCaml_Op<"get_idx_int64"> {
+  let summary = "Reads an unboxed int64# at a byte offset from a block";
+  let arguments = (ins ValueType:$base, Int64UType:$offset);
+  let results = (outs Int64UType:$result);
+  let assemblyFormat =
+      "$base `[` $offset `]` attr-dict `:` type($base) `,` type($offset) `->` type($result)";
+}
+
+def SetIdxInt64Op : OCaml_Op<"set_idx_int64"> {
+  let summary = "Writes an unboxed int64# at a byte offset into a block";
+  let arguments = (ins ValueType:$base, Int64UType:$offset, Int64UType:$value);
+  let results = (outs UnitType:$result);
+  let assemblyFormat =
+      "$base `[` $offset `]` `=` $value attr-dict `:` type($base) `,` type($offset) `,` type($value) `->` type($result)";
+}
 #endif // OCAML_OPS

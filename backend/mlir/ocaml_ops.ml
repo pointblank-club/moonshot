@@ -59,6 +59,8 @@ let float_type ctx = Omlir.Type.parse ctx "!ocaml.float"
 
 let int_type ctx = Omlir.Type.parse ctx "!ocaml.int"
 
+let int64_u_type ctx = Omlir.Type.parse ctx "!ocaml.int64_u"
+
 let record_type ctx = Omlir.Type.parse ctx "!ocaml.record"
 
 let string_type ctx = Omlir.Type.parse ctx "!ocaml.string"
@@ -816,4 +818,58 @@ module Yield_op = struct
     let regions = [] in
     Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
       ~regions "ocaml.yield" loc
+end
+
+module Box_int64_op = struct
+  let create builder ~value ~result_type loc =
+    let attrs = [] in
+    let operands = List.concat [[value]] in
+    let results = List.concat [[result_type]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.box_int64" loc
+
+  let create_value builder ~value ~result_type loc =
+    Omlir.Operation.get_result (create builder ~value ~result_type loc) 0
+end
+
+module Unbox_int64_op = struct
+  let create builder ~value ~result_type loc =
+    let attrs = [] in
+    let operands = List.concat [[value]] in
+    let results = List.concat [[result_type]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.unbox_int64" loc
+
+  let create_value builder ~value ~result_type loc =
+    Omlir.Operation.get_result (create builder ~value ~result_type loc) 0
+end
+
+module Get_idx_int64_op = struct
+  let create builder ~base ~offset ~result_type loc =
+    let attrs = [] in
+    let operands = List.concat [[base]; [offset]] in
+    let results = List.concat [[result_type]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.get_idx_int64" loc
+
+  let create_value builder ~base ~offset ~result_type loc =
+    Omlir.Operation.get_result (create builder ~base ~offset ~result_type loc) 0
+end
+
+module Set_idx_int64_op = struct
+  let create builder ~base ~offset ~value ~result_type loc =
+    let attrs = [] in
+    let operands = List.concat [[base]; [offset]; [value]] in
+    let results = List.concat [[result_type]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.set_idx_int64" loc
+
+  let create_value builder ~base ~offset ~value ~result_type loc =
+    Omlir.Operation.get_result
+      (create builder ~base ~offset ~value ~result_type loc)
+      0
 end

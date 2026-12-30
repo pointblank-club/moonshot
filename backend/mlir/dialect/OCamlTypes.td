@@ -86,4 +86,8 @@ def UnitType : UnboxedType<"Unit", "unit"> {
   let summary = "OCaml unit type";
 }
 
+def Int64UType : UnboxedType<"Int64U", "int64_u"> {
+  let summary = "Unboxed 64-bit integer type (int64#)";
+}
+
 #endif // OCAML_TYPES
