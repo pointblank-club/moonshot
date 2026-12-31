@@ -87,25 +87,16 @@ let%expect_test "while_ir" =
       %4 = alloca i64, i64 1, align 8
       store i64 %0, ptr %4, align 4
       store i64 %1, ptr %3, align 4
-      %5 = load i64, ptr %3, align 4
-      %6 = load i64, ptr %4, align 4
-      %7 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %6, i64 %5, ptr @caml_initialize, i64 0, ptr addrspace(1) addrspacecast (ptr @camlWhile_ir to ptr addrspace(1)), ptr addrspace(1) addrspacecast (ptr @camlWhile_ir__test_12_closure to ptr addrspace(1)))
-      %8 = extractvalue { i64, i64, i64 } %7, 0
-      store i64 %8, ptr %4, align 4
-      %9 = extractvalue { i64, i64, i64 } %7, 1
-      store i64 %9, ptr %3, align 4
-      %10 = extractvalue { i64, i64, i64 } %7, 2
-      %11 = load i64, ptr %3, align 4
-      %12 = load i64, ptr %4, align 4
-      %13 = insertvalue { i64, i64, i64 } undef, i64 %12, 0
-      %14 = insertvalue { i64, i64, i64 } %13, i64 %11, 1
-      %15 = insertvalue { i64, i64, i64 } %14, i64 1, 2
-      ret { i64, i64, i64 } %15
+      %5 = call i64 @caml_initialize(ptr addrspace(1) addrspacecast (ptr @camlWhile_ir to ptr addrspace(1)), ptr addrspace(1) addrspacecast (ptr @camlWhile_ir__test_12_closure to ptr addrspace(1)))
+      %6 = load i64, ptr %3, align 4
+      %7 = load i64, ptr %4, align 4
+      %8 = insertvalue { i64, i64, i64 } undef, i64 %7, 0
+      %9 = insertvalue { i64, i64, i64 } %8, i64 %6, 1
+      %10 = insertvalue { i64, i64, i64 } %9, i64 1, 2
+      ret { i64, i64, i64 } %10
     }
 
-    declare void @caml_initialize()
-
-    declare void @caml_c_call()
+    declare i64 @caml_initialize(ptr addrspace(1), ptr addrspace(1))
 
     ; Function Attrs: noimplicitfloat
     define ocamlcc { i64, i64, i64 } @camlWhile_ir__test_12(i64 %0, i64 %1, i64 %2) #0 gc "statepoint-example" {
@@ -174,6 +165,8 @@ let%expect_test "while_ir" =
     }
 
     declare void @caml_alloc_small_dispatch()
+
+    declare void @caml_c_call()
 
     attributes #0 = { noimplicitfloat "frame-pointer"="reserved" }
 

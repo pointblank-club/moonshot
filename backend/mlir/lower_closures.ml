@@ -1,5 +1,6 @@
 open Omlir
 open Helpers
+open Runtime_calls
 
 let closure_tag = 247
 

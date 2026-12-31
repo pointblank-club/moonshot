@@ -816,33 +816,22 @@ let%expect_test "if-then-else float" =
         %25 = llvm.mlir.addressof @camlIf_then_else_float : !llvm.ptr
         %26 = llvm.addrspacecast %25 : !llvm.ptr to !llvm.ptr<1>
         %27 = llvm.getelementptr %26[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
-        %28 = llvm.mlir.addressof @caml_initialize : !llvm.ptr
-        %29 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
-        %30 = llvm.load %1 : !llvm.ptr -> i64
-        %31 = llvm.load %3 : !llvm.ptr -> i64
-        %32 = llvm.mlir.constant(0 : i64) : i64
-        %33 = llvm.call cc_11 %29(%31, %30, %28, %32, %27, %24) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, !llvm.ptr<1>, !llvm.ptr<1>) -> !llvm.struct<(i64, i64, i64)>
-        %34 = llvm.extractvalue %33[0] : !llvm.struct<(i64, i64, i64)>
-        llvm.store %34, %3 : i64, !llvm.ptr
-        %35 = llvm.extractvalue %33[1] : !llvm.struct<(i64, i64, i64)>
-        llvm.store %35, %1 : i64, !llvm.ptr
-        %36 = llvm.extractvalue %33[2] : !llvm.struct<(i64, i64, i64)>
-        %37 = llvm.mlir.constant(1 : i64) : i64
-        %38 = llvm.mlir.constant(1 : i64) : i64
-        %39 = llvm.load %1 : !llvm.ptr -> i64
-        %40 = llvm.load %3 : !llvm.ptr -> i64
-        %41 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
-        %42 = llvm.insertvalue %40, %41[0] : !llvm.struct<(i64, i64, i64)>
-        %43 = llvm.insertvalue %39, %42[1] : !llvm.struct<(i64, i64, i64)>
-        %44 = llvm.insertvalue %38, %43[2] : !llvm.struct<(i64, i64, i64)>
-        llvm.return %44 : !llvm.struct<(i64, i64, i64)>
+        %28 = llvm.call @caml_initialize(%27, %24) : (!llvm.ptr<1>, !llvm.ptr<1>) -> i64
+        %29 = llvm.mlir.constant(1 : i64) : i64
+        %30 = llvm.mlir.constant(1 : i64) : i64
+        %31 = llvm.load %1 : !llvm.ptr -> i64
+        %32 = llvm.load %3 : !llvm.ptr -> i64
+        %33 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
+        %34 = llvm.insertvalue %32, %33[0] : !llvm.struct<(i64, i64, i64)>
+        %35 = llvm.insertvalue %31, %34[1] : !llvm.struct<(i64, i64, i64)>
+        %36 = llvm.insertvalue %30, %35[2] : !llvm.struct<(i64, i64, i64)>
+        llvm.return %36 : !llvm.struct<(i64, i64, i64)>
       }
       llvm.mlir.global external constant @camlIf_then_else_float.1("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\08@") {addr_space = 0 : i32}
       llvm.mlir.global external constant @camlIf_then_else_float.2("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\14@") {addr_space = 0 : i32}
       llvm.mlir.global external constant @camlIf_then_else_float.3("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00$@") {addr_space = 0 : i32}
       llvm.mlir.global external constant @camlIf_then_else_float.4("\FD\07\00\00\00\00\00\00\00\00\00\00\00\004@") {addr_space = 0 : i32}
-      llvm.func @caml_initialize()
-      llvm.func @caml_c_call()
+      llvm.func @caml_initialize(!llvm.ptr<1>, !llvm.ptr<1>) -> i64
       llvm.mlir.global external @camlIf_then_else_float__data_begin(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlIf_then_else_float__data_end(0 : i64) {addr_space = 0 : i32} : i64
       llvm.mlir.global external @camlIf_then_else_float__code_begin(0 : i64) {addr_space = 0 : i32} : i64
@@ -889,25 +878,16 @@ let%expect_test "if-then-else float" =
 
     12:                                               ; preds = %10, %11
       %13 = phi ptr addrspace(1) [ addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlIf_then_else_float.4, i64 8) to ptr addrspace(1)), %11 ], [ addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlIf_then_else_float.3, i64 8) to ptr addrspace(1)), %10 ]
-      %14 = load i64, ptr %3, align 4
-      %15 = load i64, ptr %4, align 4
-      %16 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %15, i64 %14, ptr @caml_initialize, i64 0, ptr addrspace(1) addrspacecast (ptr @camlIf_then_else_float to ptr addrspace(1)), ptr addrspace(1) %13)
-      %17 = extractvalue { i64, i64, i64 } %16, 0
-      store i64 %17, ptr %4, align 4
-      %18 = extractvalue { i64, i64, i64 } %16, 1
-      store i64 %18, ptr %3, align 4
-      %19 = extractvalue { i64, i64, i64 } %16, 2
-      %20 = load i64, ptr %3, align 4
-      %21 = load i64, ptr %4, align 4
-      %22 = insertvalue { i64, i64, i64 } undef, i64 %21, 0
-      %23 = insertvalue { i64, i64, i64 } %22, i64 %20, 1
-      %24 = insertvalue { i64, i64, i64 } %23, i64 1, 2
-      ret { i64, i64, i64 } %24
+      %14 = call i64 @caml_initialize(ptr addrspace(1) addrspacecast (ptr @camlIf_then_else_float to ptr addrspace(1)), ptr addrspace(1) %13)
+      %15 = load i64, ptr %3, align 4
+      %16 = load i64, ptr %4, align 4
+      %17 = insertvalue { i64, i64, i64 } undef, i64 %16, 0
+      %18 = insertvalue { i64, i64, i64 } %17, i64 %15, 1
+      %19 = insertvalue { i64, i64, i64 } %18, i64 1, 2
+      ret { i64, i64, i64 } %19
     }
 
-    declare void @caml_initialize()
-
-    declare void @caml_c_call()
+    declare i64 @caml_initialize(ptr addrspace(1), ptr addrspace(1))
 
     attributes #0 = { noimplicitfloat "frame-pointer"="reserved" }
 

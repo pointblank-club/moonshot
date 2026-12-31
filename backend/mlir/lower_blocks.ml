@@ -1,5 +1,6 @@
 open Omlir
 open Helpers
+open Runtime_calls
 
 let lower_alloc_boxed ~tag ~is_float_elems ctx loc op env =
   let builder = ctx.builder in
@@ -123,7 +124,9 @@ module Float_array_get_op : PATTERN = struct
       llvm_gep_dynamic builder loc ~elem_type:f64 ~base:arr ~index:untagged_idx
     in
     let loaded = create_llvm_load builder loc ~addr:gep ~result_type:f64 in
-    let boxed = box_float ctx.state builder loc loaded in
+    let boxed =
+      alloc_block ctx.state builder loc ~tag:Obj.double_tag [loaded]
+    in
     Value_map.add (Operation.get_result op 0) boxed env
 end
 

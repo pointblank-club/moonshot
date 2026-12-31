@@ -31,6 +31,7 @@
  (modules
   ocaml_ops
   helpers
+  runtime_calls
   lower_constants
   lower_arith
   lower_blocks
