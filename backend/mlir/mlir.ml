@@ -367,6 +367,8 @@ and map_constr env ctx ty path args =
   then ocaml_unit_type ctx
   else if is Predef.path_floatarray
   then ocaml_float_array_type ctx
+  else if is Predef.path_unboxed_int
+  then Ocaml_ops.int_u_type ctx
   else if is Predef.path_lexing_position
   then ocaml_record_type ctx
   else if is Predef.path_unboxed_int64
@@ -1268,7 +1270,9 @@ let simple_runtime_primitives =
     "%atomic_sub_field", "caml_atomic_sub_field";
     "%atomic_land_field", "caml_atomic_land_field";
     "%atomic_lor_field", "caml_atomic_lor_field";
-    "%atomic_lxor_field", "caml_atomic_lxor_field" ]
+    "%atomic_lxor_field", "caml_atomic_lxor_field";
+    "%dls_get", "caml_domain_dls_get";
+    "%tls_get", "caml_domain_tls_get" ]
 
 (* Bigarray accesses, through the runtime functions native code calls when the
    kind or layout of the bigarray is not known statically. *)
@@ -2436,6 +2440,16 @@ and compile_primitive st env block (expr : Typedtree.expression) prim
     | "%obj_is_int", [value] ->
       create_is_int builder loc block
         (create_coerce builder loc block value (ocaml_value_type ctx))
+    | "%domain_index", _ ->
+      with_block builder block (fun () ->
+          Ocaml_ops.Domain_index_op.create_value builder
+            ~result_type:(Ocaml_ops.int_u_type ctx) loc)
+    | "%tag_int", [value] ->
+      with_block builder block (fun () ->
+          Ocaml_ops.Tag_int_op.create_value builder
+            ~value:
+              (create_coerce builder loc block value (Ocaml_ops.int_u_type ctx))
+            ~result_type:(ocaml_int_type ctx) loc)
     | "%obj_size", [value] ->
       array_length st loc block Generic_array
         (create_coerce builder loc block value (ocaml_array_type ctx))

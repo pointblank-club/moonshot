@@ -61,6 +61,8 @@ let int64_u_type ctx = Omlir.Type.parse ctx "!ocaml.int64_u"
 
 let int_type ctx = Omlir.Type.parse ctx "!ocaml.int"
 
+let int_u_type ctx = Omlir.Type.parse ctx "!ocaml.int_u"
+
 let record_type ctx = Omlir.Type.parse ctx "!ocaml.record"
 
 let string_type ctx = Omlir.Type.parse ctx "!ocaml.string"
@@ -995,4 +997,30 @@ module Yield_op = struct
     let regions = [] in
     Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
       ~regions "ocaml.yield" loc
+end
+
+module Domain_index_op = struct
+  let create builder ~result_type loc =
+    let attrs = [] in
+    let operands = [] in
+    let results = List.concat [[result_type]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.domain_index" loc
+
+  let create_value builder ~result_type loc =
+    Omlir.Operation.get_result (create builder ~result_type loc) 0
+end
+
+module Tag_int_op = struct
+  let create builder ~value ~result_type loc =
+    let attrs = [] in
+    let operands = List.concat [[value]] in
+    let results = List.concat [[result_type]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.tag_int" loc
+
+  let create_value builder ~value ~result_type loc =
+    Omlir.Operation.get_result (create builder ~value ~result_type loc) 0
 end

@@ -558,4 +558,17 @@ def CpuRelaxOp : OCaml_Op<"cpu_relax"> {
   let results = (outs UnitType:$result);
   let assemblyFormat = "attr-dict `:` type($result)";
 }
+
+def DomainIndexOp : OCaml_Op<"domain_index"> {
+  let summary = "Reads the current domain index as an untagged integer";
+  let results = (outs IntUType:$result);
+  let assemblyFormat = "attr-dict `:` type($result)";
+}
+
+def TagIntOp : OCaml_Op<"tag_int", [Pure]> {
+  let summary = "Tags an untagged integer into an OCaml int";
+  let arguments = (ins IntUType:$value);
+  let results = (outs IntType:$result);
+  let assemblyFormat = "$value attr-dict `:` type($value) `->` type($result)";
+}
 #endif // OCAML_OPS

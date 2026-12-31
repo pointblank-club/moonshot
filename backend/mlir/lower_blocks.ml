@@ -399,6 +399,37 @@ module Bytes_len_op : PATTERN = struct
     Value_map.add (Operation.get_result op 0) tagged env
 end
 
+module Domain_index_op : PATTERN = struct
+  let op_name = "ocaml.domain_index"
+
+  let lower ctx loc op env =
+    let builder = ctx.builder in
+    let mlir_ctx = OpBuilder.get_context builder in
+    let i64 = Type.i64 mlir_ctx in
+    let addr = domain_field_addr ctx.state builder loc Domainstate.Domain_id in
+    let id = create_llvm_load builder loc ~addr ~result_type:i64 in
+    Value_map.add (Operation.get_result op 0) id env
+end
+
+module Tag_int_op : PATTERN = struct
+  let op_name = "ocaml.tag_int"
+
+  let lower ctx loc op env =
+    let builder = ctx.builder in
+    let v = Value_map.find (Operation.get_operand op 0) env in
+    let mlir_ctx = OpBuilder.get_context builder in
+    let i64 = Type.i64 mlir_ctx in
+    let one = llvm_i64_const builder loc 1L in
+    let shifted =
+      Llvm_ops.Shl_op.create_value builder ~lhs:v ~rhs:one ~result_type:i64 loc
+    in
+    let tagged =
+      Llvm_ops.Or_op.create_value builder ~lhs:shifted ~rhs:one ~result_type:i64
+        loc
+    in
+    Value_map.add (Operation.get_result op 0) tagged env
+end
+
 let patterns : (module PATTERN) list =
   [ (module Alloc_array_op);
     (module Alloc_record_op);
@@ -418,4 +449,6 @@ let patterns : (module PATTERN) list =
     (module Unbox_int64_op);
     (module Get_idx_int64_op);
     (module Set_idx_int64_op);
-    (module Cpu_relax_op) ]
+    (module Cpu_relax_op);
+    (module Domain_index_op);
+    (module Tag_int_op) ]

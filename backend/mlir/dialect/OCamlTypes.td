@@ -90,4 +90,8 @@ def Int64UType : UnboxedType<"Int64U", "int64_u"> {
   let summary = "Unboxed 64-bit integer type (int64#)";
 }
 
+def IntUType : UnboxedType<"IntU", "int_u"> {
+  let summary = "Untagged machine integer type (int#)";
+}
+
 #endif // OCAML_TYPES
