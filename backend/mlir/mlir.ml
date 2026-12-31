@@ -222,7 +222,8 @@ let create_if builder loc block ~cond ~result_type ~then_ ~else_ =
 
 (* Calls the C function [symbol] of the runtime (or of a C stub) with OCaml
    values, through [caml_c_call]. *)
-let create_runtime_call st loc block symbol args result_type =
+let create_runtime_call ?(noalloc = false) ?(unboxed_float = false) st loc block
+    symbol args result_type =
   let builder = st.builder in
   if not (StringSet.mem symbol !(st.created_externs))
   then (
@@ -237,9 +238,11 @@ let create_runtime_call st loc block symbol args result_type =
              ~target:symbol loc)
         : Operation.t);
     st.created_externs := StringSet.add symbol !(st.created_externs));
+  let noalloc = if noalloc then Some 1L else None in
+  let unboxed_float = if unboxed_float then Some 1L else None in
   with_block builder block (fun () ->
-      Ocaml_ops.Extern_call_op.create_value builder ~callee:symbol ~args
-        ~result_type loc)
+      Ocaml_ops.Extern_call_op.create_value builder ~callee:symbol ?noalloc
+        ?unboxed_float ~args ~result_type loc)
 
 (* Types *)
 
@@ -2568,11 +2571,25 @@ and compile_primitive st env block (expr : Typedtree.expression) prim
     | _, _ when String.starts_with ~prefix:"%" name ->
       unsupported ~loc:error_loc "unsupported primitive %s" name
     | _, _ ->
-      if
-        List.for_all is_value_repr
-          (prim.Primitive.prim_native_repr_res
-         :: prim.Primitive.prim_native_repr_args)
-      then runtime (Primitive.native_name prim) values
+      let is_unboxed_float = function
+        | _, Primitive.Unboxed_float Primitive.Boxed_float64 -> true
+        | _ -> false
+      in
+      let noalloc = not prim.Primitive.prim_alloc in
+      let all_reprs =
+        prim.Primitive.prim_native_repr_res
+        :: prim.Primitive.prim_native_repr_args
+      in
+      if List.for_all is_unboxed_float all_reprs
+      then
+        create_runtime_call ~noalloc ~unboxed_float:true st loc block
+          (Primitive.native_name prim)
+          values result_type
+      else if List.for_all is_value_repr all_reprs
+      then
+        create_runtime_call ~noalloc st loc block
+          (Primitive.native_name prim)
+          values result_type
       else if prim.Primitive.prim_arity <= 5
       then runtime name values
       else

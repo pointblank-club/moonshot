@@ -11,18 +11,37 @@ module Extern_call_op : PATTERN = struct
   let lower ctx loc op env =
     let state = ctx.state in
     let builder = ctx.builder in
+    let mlir_ctx = OpBuilder.get_context builder in
     let callee =
       Option.get (Operation.get_attr op "callee")
       |> Attribute.get_flat_symbol_ref_value
     in
     let res = Operation.get_result op 0 in
-    let result_type =
-      convert_type (OpBuilder.get_context builder) (Value.get_type res)
+    let result_type = convert_type mlir_ctx (Value.get_type res) in
+    let symbol = Hashtbl.find state.extern_targets callee in
+    let args = operand_values op env in
+    let noalloc =
+      match Operation.get_attr op "noalloc" with
+      | Some attr -> Attribute.get_int64_value attr <> 0L
+      | None -> false
+    in
+    let unboxed_float =
+      match Operation.get_attr op "unboxed_float" with
+      | Some attr -> Attribute.get_int64_value attr <> 0L
+      | None -> false
     in
     let llvm_val =
-      call_c state builder loc
-        ~symbol:(Hashtbl.find state.extern_targets callee)
-        ~args:(operand_values op env) ~result_type
+      if unboxed_float
+      then
+        let f64 = Type.f64 mlir_ctx in
+        let r =
+          call_c ~alloc:(not noalloc) state builder loc ~symbol
+            ~args:(List.map (unbox_if_ptr builder loc) args)
+            ~result_type:f64
+        in
+        alloc_block state builder loc ~tag:Obj.double_tag [r]
+      else
+        call_c ~alloc:(not noalloc) state builder loc ~symbol ~args ~result_type
     in
     Value_map.add res llvm_val env
 end
