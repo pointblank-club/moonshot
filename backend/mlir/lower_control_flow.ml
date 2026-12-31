@@ -21,9 +21,6 @@ module If_then_else_op : PATTERN = struct
     let cur_region = Operation.get_parent_region cur_block in
     let then_block = Operation.Block.create () in
     let else_block = Operation.Block.create () in
-    let merge_block =
-      Operation.Block.create_with_args ~arg_types:[res_type] ~loc
-    in
     OpBuilder.set_insertion_point_to_end builder cur_block;
     create_llvm_cond_br builder loc ~cond:llvm_cond ~true_dest:then_block
       ~true_operands:[] ~false_dest:else_block ~false_operands:[];
@@ -43,13 +40,35 @@ module If_then_else_op : PATTERN = struct
           None src_block
       in
       let cur_b = Option.get (OpBuilder.get_insertion_block builder) in
-      OpBuilder.set_insertion_point_to_end builder cur_b;
-      let yield_val = Option.map (box_if_f64 ctx.state builder loc) yield_val in
-      create_llvm_br builder loc ~dest:merge_block
-        ~operands:[Option.get yield_val]
+      cur_b, Option.get yield_val
     in
-    lower_branch (Operation.get_region op 0) then_block;
-    lower_branch (Operation.get_region op 1) else_block;
+    let then_end, then_val =
+      lower_branch (Operation.get_region op 0) then_block
+    in
+    let else_end, else_val =
+      lower_branch (Operation.get_region op 1) else_block
+    in
+    let f64 = Type.f64 mlir_ctx in
+    let is_f64 v = Type.equal (Value.get_type v) f64 in
+    let merge_f64 =
+      Type.equal (Value.get_type res) (Ocaml_ops.float_type mlir_ctx)
+      && (is_f64 then_val || is_f64 else_val)
+    in
+    let merge_type = if merge_f64 then f64 else res_type in
+    let merge_block =
+      Operation.Block.create_with_args ~arg_types:[merge_type] ~loc
+    in
+    let finish_branch end_b v =
+      OpBuilder.set_insertion_point_to_end builder end_b;
+      let v =
+        if merge_f64
+        then unbox_if_ptr builder loc v
+        else box_if_f64 ctx.state builder loc v
+      in
+      create_llvm_br builder loc ~dest:merge_block ~operands:[v]
+    in
+    finish_branch then_end then_val;
+    finish_branch else_end else_val;
     Operation.Region.append_owned_block cur_region merge_block;
     OpBuilder.set_insertion_point_to_end builder merge_block;
     Value_map.add res (Operation.Block.get_argument merge_block 0) env
