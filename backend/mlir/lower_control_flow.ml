@@ -1,5 +1,6 @@
 open Omlir
 open Helpers
+open Runtime_calls
 
 module If_then_else_op : PATTERN = struct
   let op_name = "ocaml.if_then_else"
@@ -43,6 +44,7 @@ module If_then_else_op : PATTERN = struct
       in
       let cur_b = Option.get (OpBuilder.get_insertion_block builder) in
       OpBuilder.set_insertion_point_to_end builder cur_b;
+      let yield_val = Option.map (box_if_f64 ctx.state builder loc) yield_val in
       create_llvm_br builder loc ~dest:merge_block
         ~operands:[Option.get yield_val]
     in
@@ -129,7 +131,10 @@ module Return_op : PATTERN = struct
   let op_name = "ocaml.return"
 
   let lower ctx loc op env =
-    let v = Value_map.find (Operation.get_operand op 0) env in
+    let v =
+      box_if_f64 ctx.state ctx.builder loc
+        (Value_map.find (Operation.get_operand op 0) env)
+    in
     return_ocaml ctx.state ctx.builder loc v;
     env
 end

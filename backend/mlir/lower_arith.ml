@@ -188,7 +188,7 @@ module Binop_op : PATTERN = struct
               ~result_type:f64 loc
           | _ -> failwith "Unsupported float binop"
         in
-        alloc_block state builder loc ~tag:Obj.double_tag [computed]
+        computed
       else lower_int_binop state builder loc kind lhs rhs
     in
     Value_map.add (Operation.get_result op 0) res env

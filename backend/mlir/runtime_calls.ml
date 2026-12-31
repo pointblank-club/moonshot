@@ -133,6 +133,12 @@ let alloc_block state builder loc ~tag fields =
       fields;
     block
 
+let box_if_f64 state builder loc v =
+  let ctx = OpBuilder.get_context builder in
+  if Type.equal (Value.get_type v) (Type.f64 ctx)
+  then alloc_block state builder loc ~tag:Obj.double_tag [v]
+  else v
+
 (* Storing a value that may be a pointer goes through the write barrier:
    [caml_initialize] for the first write of a field, [caml_modify] otherwise.
    For [caml_modify], if both the new and existing words are immediates we store
@@ -142,6 +148,7 @@ let alloc_block state builder loc ~tag fields =
    without a tag check. *)
 let store_field ?(initialize = false) state builder loc ~addr ~value =
   let ctx = OpBuilder.get_context builder in
+  let value = box_if_f64 state builder loc value in
   if Type.equal (Value.get_type value) (llvm_value_type ctx)
   then (
     if initialize

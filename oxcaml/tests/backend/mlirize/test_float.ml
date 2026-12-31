@@ -198,98 +198,59 @@ let%expect_test "float_arith" =
         %13 = llvm.load %9 : !llvm.ptr<1> -> f64
         %14 = llvm.load %12 : !llvm.ptr<1> -> f64
         %15 = llvm.fmul %13, %14 : f64
-        %16 = llvm.mlir.constant(16 : i64) : i64
-        %17 = llvm.load %1 : !llvm.ptr -> i64
-        %18 = llvm.sub %17, %16 : i64
-        %19 = llvm.load %3 : !llvm.ptr -> i64
-        %20 = llvm.inttoptr %19 : i64 to !llvm.ptr
-        %21 = llvm.getelementptr %20[0] : (!llvm.ptr) -> !llvm.ptr, i8
-        %22 = llvm.load %21 : !llvm.ptr -> i64
-        %23 = llvm.icmp "uge" %18, %22 : i64
-        llvm.store %18, %1 : i64, !llvm.ptr
-        llvm.cond_br %23, ^bb2, ^bb1
+        %16 = llvm.load %6 : !llvm.ptr<1> -> f64
+        %17 = llvm.fadd %16, %15 : f64
+        %18 = llvm.mlir.addressof @camlFloat_arith : !llvm.ptr
+        %19 = llvm.addrspacecast %18 : !llvm.ptr to !llvm.ptr<1>
+        %20 = llvm.getelementptr %19[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        %21 = llvm.mlir.constant(16 : i64) : i64
+        %22 = llvm.load %1 : !llvm.ptr -> i64
+        %23 = llvm.sub %22, %21 : i64
+        %24 = llvm.load %3 : !llvm.ptr -> i64
+        %25 = llvm.inttoptr %24 : i64 to !llvm.ptr
+        %26 = llvm.getelementptr %25[0] : (!llvm.ptr) -> !llvm.ptr, i8
+        %27 = llvm.load %26 : !llvm.ptr -> i64
+        %28 = llvm.icmp "uge" %23, %27 : i64
+        llvm.store %23, %1 : i64, !llvm.ptr
+        llvm.cond_br %28, ^bb2, ^bb1
       ^bb1:  // pred: ^bb0
-        %24 = llvm.mlir.constant(0 : i64) : i64
-        %25 = llvm.mlir.constant(1 : i32) : i32
-        %26 = llvm.mlir.constant(3 : i32) : i32
-        %27 = llvm.mlir.constant(1 : i64) : i64
-        %28 = llvm.load %3 : !llvm.ptr -> i64
-        %29 = llvm.mlir.addressof @caml_alloc_small_dispatch : !llvm.ptr
-        %30 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
-        %31 = llvm.load %1 : !llvm.ptr -> i64
-        %32 = llvm.load %3 : !llvm.ptr -> i64
-        %33 = llvm.mlir.constant(0 : i64) : i64
-        %34 = llvm.call cc_11 %30(%32, %31, %29, %33, %28, %27, %26, %25, %24) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, i64, i64, i32, i32, i64) -> !llvm.struct<(i64, i64, i64)>
-        %35 = llvm.extractvalue %34[0] : !llvm.struct<(i64, i64, i64)>
-        llvm.store %35, %3 : i64, !llvm.ptr
-        %36 = llvm.extractvalue %34[1] : !llvm.struct<(i64, i64, i64)>
-        llvm.store %36, %1 : i64, !llvm.ptr
-        %37 = llvm.extractvalue %34[2] : !llvm.struct<(i64, i64, i64)>
+        %29 = llvm.mlir.constant(0 : i64) : i64
+        %30 = llvm.mlir.constant(1 : i32) : i32
+        %31 = llvm.mlir.constant(3 : i32) : i32
+        %32 = llvm.mlir.constant(1 : i64) : i64
+        %33 = llvm.load %3 : !llvm.ptr -> i64
+        %34 = llvm.mlir.addressof @caml_alloc_small_dispatch : !llvm.ptr
+        %35 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
+        %36 = llvm.load %1 : !llvm.ptr -> i64
+        %37 = llvm.load %3 : !llvm.ptr -> i64
+        %38 = llvm.mlir.constant(0 : i64) : i64
+        %39 = llvm.call cc_11 %35(%37, %36, %34, %38, %33, %32, %31, %30, %29) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, i64, i64, i32, i32, i64) -> !llvm.struct<(i64, i64, i64)>
+        %40 = llvm.extractvalue %39[0] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %40, %3 : i64, !llvm.ptr
+        %41 = llvm.extractvalue %39[1] : !llvm.struct<(i64, i64, i64)>
+        llvm.store %41, %1 : i64, !llvm.ptr
+        %42 = llvm.extractvalue %39[2] : !llvm.struct<(i64, i64, i64)>
         llvm.br ^bb2
       ^bb2:  // 2 preds: ^bb0, ^bb1
-        %38 = llvm.load %1 : !llvm.ptr -> i64
-        %39 = llvm.inttoptr %38 : i64 to !llvm.ptr
-        %40 = llvm.mlir.constant(1277 : i64) : i64
-        llvm.store %40, %39 : i64, !llvm.ptr
-        %41 = llvm.mlir.constant(8 : i64) : i64
-        %42 = llvm.add %38, %41 : i64
-        %43 = llvm.inline_asm "", "=r,0" %42 : (i64) -> !llvm.ptr<1>
-        %44 = llvm.getelementptr %43[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
-        llvm.store %15, %44 : f64, !llvm.ptr<1>
-        %45 = llvm.load %6 : !llvm.ptr<1> -> f64
-        %46 = llvm.load %43 : !llvm.ptr<1> -> f64
-        %47 = llvm.fadd %45, %46 : f64
-        %48 = llvm.mlir.constant(16 : i64) : i64
-        %49 = llvm.load %1 : !llvm.ptr -> i64
-        %50 = llvm.sub %49, %48 : i64
-        %51 = llvm.load %3 : !llvm.ptr -> i64
-        %52 = llvm.inttoptr %51 : i64 to !llvm.ptr
-        %53 = llvm.getelementptr %52[0] : (!llvm.ptr) -> !llvm.ptr, i8
-        %54 = llvm.load %53 : !llvm.ptr -> i64
-        %55 = llvm.icmp "uge" %50, %54 : i64
-        llvm.store %50, %1 : i64, !llvm.ptr
-        llvm.cond_br %55, ^bb4, ^bb3
-      ^bb3:  // pred: ^bb2
-        %56 = llvm.mlir.constant(0 : i64) : i64
-        %57 = llvm.mlir.constant(1 : i32) : i32
-        %58 = llvm.mlir.constant(3 : i32) : i32
-        %59 = llvm.mlir.constant(1 : i64) : i64
-        %60 = llvm.load %3 : !llvm.ptr -> i64
-        %61 = llvm.mlir.addressof @caml_alloc_small_dispatch : !llvm.ptr
-        %62 = llvm.mlir.addressof @caml_c_call : !llvm.ptr
-        %63 = llvm.load %1 : !llvm.ptr -> i64
-        %64 = llvm.load %3 : !llvm.ptr -> i64
-        %65 = llvm.mlir.constant(0 : i64) : i64
-        %66 = llvm.call cc_11 %62(%64, %63, %61, %65, %60, %59, %58, %57, %56) : !llvm.ptr, (i64, i64, !llvm.ptr, i64, i64, i64, i32, i32, i64) -> !llvm.struct<(i64, i64, i64)>
-        %67 = llvm.extractvalue %66[0] : !llvm.struct<(i64, i64, i64)>
-        llvm.store %67, %3 : i64, !llvm.ptr
-        %68 = llvm.extractvalue %66[1] : !llvm.struct<(i64, i64, i64)>
-        llvm.store %68, %1 : i64, !llvm.ptr
-        %69 = llvm.extractvalue %66[2] : !llvm.struct<(i64, i64, i64)>
-        llvm.br ^bb4
-      ^bb4:  // 2 preds: ^bb2, ^bb3
-        %70 = llvm.load %1 : !llvm.ptr -> i64
-        %71 = llvm.inttoptr %70 : i64 to !llvm.ptr
-        %72 = llvm.mlir.constant(1277 : i64) : i64
-        llvm.store %72, %71 : i64, !llvm.ptr
-        %73 = llvm.mlir.constant(8 : i64) : i64
-        %74 = llvm.add %70, %73 : i64
-        %75 = llvm.inline_asm "", "=r,0" %74 : (i64) -> !llvm.ptr<1>
-        %76 = llvm.getelementptr %75[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
-        llvm.store %47, %76 : f64, !llvm.ptr<1>
-        %77 = llvm.mlir.addressof @camlFloat_arith : !llvm.ptr
-        %78 = llvm.addrspacecast %77 : !llvm.ptr to !llvm.ptr<1>
-        %79 = llvm.getelementptr %78[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
-        %80 = llvm.call @caml_initialize(%79, %75) : (!llvm.ptr<1>, !llvm.ptr<1>) -> i64
-        %81 = llvm.mlir.constant(1 : i64) : i64
-        %82 = llvm.mlir.constant(1 : i64) : i64
-        %83 = llvm.load %1 : !llvm.ptr -> i64
-        %84 = llvm.load %3 : !llvm.ptr -> i64
-        %85 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
-        %86 = llvm.insertvalue %84, %85[0] : !llvm.struct<(i64, i64, i64)>
-        %87 = llvm.insertvalue %83, %86[1] : !llvm.struct<(i64, i64, i64)>
-        %88 = llvm.insertvalue %82, %87[2] : !llvm.struct<(i64, i64, i64)>
-        llvm.return %88 : !llvm.struct<(i64, i64, i64)>
+        %43 = llvm.load %1 : !llvm.ptr -> i64
+        %44 = llvm.inttoptr %43 : i64 to !llvm.ptr
+        %45 = llvm.mlir.constant(1277 : i64) : i64
+        llvm.store %45, %44 : i64, !llvm.ptr
+        %46 = llvm.mlir.constant(8 : i64) : i64
+        %47 = llvm.add %43, %46 : i64
+        %48 = llvm.inline_asm "", "=r,0" %47 : (i64) -> !llvm.ptr<1>
+        %49 = llvm.getelementptr %48[0] : (!llvm.ptr<1>) -> !llvm.ptr<1>, i64
+        llvm.store %17, %49 : f64, !llvm.ptr<1>
+        %50 = llvm.call @caml_initialize(%20, %48) : (!llvm.ptr<1>, !llvm.ptr<1>) -> i64
+        %51 = llvm.mlir.constant(1 : i64) : i64
+        %52 = llvm.mlir.constant(1 : i64) : i64
+        %53 = llvm.load %1 : !llvm.ptr -> i64
+        %54 = llvm.load %3 : !llvm.ptr -> i64
+        %55 = llvm.mlir.undef : !llvm.struct<(i64, i64, i64)>
+        %56 = llvm.insertvalue %54, %55[0] : !llvm.struct<(i64, i64, i64)>
+        %57 = llvm.insertvalue %53, %56[1] : !llvm.struct<(i64, i64, i64)>
+        %58 = llvm.insertvalue %52, %57[2] : !llvm.struct<(i64, i64, i64)>
+        llvm.return %58 : !llvm.struct<(i64, i64, i64)>
       }
       llvm.mlir.global external constant @camlFloat_arith.1("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\F8?") {addr_space = 0 : i32}
       llvm.mlir.global external constant @camlFloat_arith.2("\FD\07\00\00\00\00\00\00\00\00\00\00\00\00\00@") {addr_space = 0 : i32}
@@ -330,76 +291,45 @@ let%expect_test "float_arith" =
       %5 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_arith.2, i64 8) to ptr addrspace(1)), align 8
       %6 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_arith.3, i64 8) to ptr addrspace(1)), align 8
       %7 = fmul double %5, %6
-      %8 = load i64, ptr %3, align 4
-      %9 = sub i64 %8, 16
-      %10 = load i64, ptr %4, align 4
-      %11 = inttoptr i64 %10 to ptr
-      %12 = getelementptr i8, ptr %11, i32 0
-      %13 = load i64, ptr %12, align 4
-      %14 = icmp uge i64 %9, %13
-      store i64 %9, ptr %3, align 4
-      br i1 %14, label %23, label %15
+      %8 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_arith.1, i64 8) to ptr addrspace(1)), align 8
+      %9 = fadd double %8, %7
+      %10 = load i64, ptr %3, align 4
+      %11 = sub i64 %10, 16
+      %12 = load i64, ptr %4, align 4
+      %13 = inttoptr i64 %12 to ptr
+      %14 = getelementptr i8, ptr %13, i32 0
+      %15 = load i64, ptr %14, align 4
+      %16 = icmp uge i64 %11, %15
+      store i64 %11, ptr %3, align 4
+      br i1 %16, label %25, label %17
 
-    15:                                               ; preds = %2
-      %16 = load i64, ptr %4, align 4
-      %17 = load i64, ptr %3, align 4
+    17:                                               ; preds = %2
       %18 = load i64, ptr %4, align 4
-      %19 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %18, i64 %17, ptr @caml_alloc_small_dispatch, i64 0, i64 %16, i64 1, i32 3, i32 1, i64 0)
-      %20 = extractvalue { i64, i64, i64 } %19, 0
-      store i64 %20, ptr %4, align 4
-      %21 = extractvalue { i64, i64, i64 } %19, 1
-      store i64 %21, ptr %3, align 4
-      %22 = extractvalue { i64, i64, i64 } %19, 2
-      br label %23
+      %19 = load i64, ptr %3, align 4
+      %20 = load i64, ptr %4, align 4
+      %21 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %20, i64 %19, ptr @caml_alloc_small_dispatch, i64 0, i64 %18, i64 1, i32 3, i32 1, i64 0)
+      %22 = extractvalue { i64, i64, i64 } %21, 0
+      store i64 %22, ptr %4, align 4
+      %23 = extractvalue { i64, i64, i64 } %21, 1
+      store i64 %23, ptr %3, align 4
+      %24 = extractvalue { i64, i64, i64 } %21, 2
+      br label %25
 
-    23:                                               ; preds = %15, %2
-      %24 = load i64, ptr %3, align 4
-      %25 = inttoptr i64 %24 to ptr
-      store i64 1277, ptr %25, align 4
-      %26 = add i64 %24, 8
-      %27 = call ptr addrspace(1) asm "", "=r,0"(i64 %26)
-      %28 = getelementptr i64, ptr addrspace(1) %27, i32 0
-      store double %7, ptr addrspace(1) %28, align 8
-      %29 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_arith.1, i64 8) to ptr addrspace(1)), align 8
-      %30 = load double, ptr addrspace(1) %27, align 8
-      %31 = fadd double %29, %30
+    25:                                               ; preds = %17, %2
+      %26 = load i64, ptr %3, align 4
+      %27 = inttoptr i64 %26 to ptr
+      store i64 1277, ptr %27, align 4
+      %28 = add i64 %26, 8
+      %29 = call ptr addrspace(1) asm "", "=r,0"(i64 %28)
+      %30 = getelementptr i64, ptr addrspace(1) %29, i32 0
+      store double %9, ptr addrspace(1) %30, align 8
+      %31 = call i64 @caml_initialize(ptr addrspace(1) addrspacecast (ptr @camlFloat_arith to ptr addrspace(1)), ptr addrspace(1) %29)
       %32 = load i64, ptr %3, align 4
-      %33 = sub i64 %32, 16
-      %34 = load i64, ptr %4, align 4
-      %35 = inttoptr i64 %34 to ptr
-      %36 = getelementptr i8, ptr %35, i32 0
-      %37 = load i64, ptr %36, align 4
-      %38 = icmp uge i64 %33, %37
-      store i64 %33, ptr %3, align 4
-      br i1 %38, label %47, label %39
-
-    39:                                               ; preds = %23
-      %40 = load i64, ptr %4, align 4
-      %41 = load i64, ptr %3, align 4
-      %42 = load i64, ptr %4, align 4
-      %43 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %42, i64 %41, ptr @caml_alloc_small_dispatch, i64 0, i64 %40, i64 1, i32 3, i32 1, i64 0)
-      %44 = extractvalue { i64, i64, i64 } %43, 0
-      store i64 %44, ptr %4, align 4
-      %45 = extractvalue { i64, i64, i64 } %43, 1
-      store i64 %45, ptr %3, align 4
-      %46 = extractvalue { i64, i64, i64 } %43, 2
-      br label %47
-
-    47:                                               ; preds = %39, %23
-      %48 = load i64, ptr %3, align 4
-      %49 = inttoptr i64 %48 to ptr
-      store i64 1277, ptr %49, align 4
-      %50 = add i64 %48, 8
-      %51 = call ptr addrspace(1) asm "", "=r,0"(i64 %50)
-      %52 = getelementptr i64, ptr addrspace(1) %51, i32 0
-      store double %31, ptr addrspace(1) %52, align 8
-      %53 = call i64 @caml_initialize(ptr addrspace(1) addrspacecast (ptr @camlFloat_arith to ptr addrspace(1)), ptr addrspace(1) %51)
-      %54 = load i64, ptr %3, align 4
-      %55 = load i64, ptr %4, align 4
-      %56 = insertvalue { i64, i64, i64 } undef, i64 %55, 0
-      %57 = insertvalue { i64, i64, i64 } %56, i64 %54, 1
-      %58 = insertvalue { i64, i64, i64 } %57, i64 1, 2
-      ret { i64, i64, i64 } %58
+      %33 = load i64, ptr %4, align 4
+      %34 = insertvalue { i64, i64, i64 } undef, i64 %33, 0
+      %35 = insertvalue { i64, i64, i64 } %34, i64 %32, 1
+      %36 = insertvalue { i64, i64, i64 } %35, i64 1, 2
+      ret { i64, i64, i64 } %36
     }
 
     declare void @caml_alloc_small_dispatch()

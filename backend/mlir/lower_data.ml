@@ -253,12 +253,16 @@ module Coerce_op : PATTERN = struct
     let res = Operation.get_result op 0 in
     let value = operand env op 0 in
     let converted =
-      if
-        Type.equal
-          (convert_type mlir_ctx (Value.get_type res))
-          (Type.i64 mlir_ctx)
-      then as_word builder loc value
-      else as_ptr builder loc value
+      if Type.equal (Value.get_type res) (Ocaml_ops.float_type mlir_ctx)
+      then value
+      else
+        let value = box_if_f64 ctx.state builder loc value in
+        if
+          Type.equal
+            (convert_type mlir_ctx (Value.get_type res))
+            (Type.i64 mlir_ctx)
+        then as_word builder loc value
+        else as_ptr builder loc value
     in
     Value_map.add res converted env
 end

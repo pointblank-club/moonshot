@@ -19,7 +19,9 @@ module Extern_call_op : PATTERN = struct
     let res = Operation.get_result op 0 in
     let result_type = convert_type mlir_ctx (Value.get_type res) in
     let symbol = Hashtbl.find state.extern_targets callee in
-    let args = operand_values op env in
+    let args =
+      List.map (box_if_f64 state builder loc) (operand_values op env)
+    in
     let noalloc =
       match Operation.get_attr op "noalloc" with
       | Some attr -> Attribute.get_int64_value attr <> 0L
@@ -34,13 +36,11 @@ module Extern_call_op : PATTERN = struct
       if unboxed_float
       then
         let f64 = Type.f64 mlir_ctx in
-        let r =
-          call_c ~alloc:(not noalloc) state builder loc ~symbol
-            ~args:(List.map (unbox_if_ptr builder loc) args)
-            ~result_type:f64
-        in
-        alloc_block state builder loc ~tag:Obj.double_tag [r]
+        call_c ~alloc:(not noalloc) state builder loc ~symbol
+          ~args:(List.map (unbox_if_ptr builder loc) args)
+          ~result_type:f64
       else
+        let args = List.map (box_if_f64 state builder loc) args in
         call_c ~alloc:(not noalloc) state builder loc ~symbol ~args ~result_type
     in
     Value_map.add res llvm_val env
@@ -90,7 +90,9 @@ module Call_op : PATTERN = struct
       Option.get (Operation.get_attr op "mangled_name")
       |> Attribute.get_string_value
     in
-    let args = operand_values op env in
+    let args =
+      List.map (box_if_f64 state builder loc) (operand_values op env)
+    in
     let res = Operation.get_result op 0 in
     let result_type =
       convert_type (OpBuilder.get_context builder) (Value.get_type res)
