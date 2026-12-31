@@ -163,7 +163,8 @@ module Closures_op : PATTERN = struct
            (List.combine codes offsets))
     in
     let captured =
-      Operation.get_operands op |> List.map (fun v -> Value_map.find v env)
+      Operation.get_operands op
+      |> List.map (fun v -> box_if_f64 state builder loc (Value_map.find v env))
     in
     let block =
       alloc_block state builder loc ~tag:closure_tag (slots @ captured)
@@ -385,7 +386,8 @@ module Apply_op : PATTERN = struct
         apply (call closure args ~result_type:(llvm_value_type mlir_ctx)) rest
     in
     match
-      Operation.get_operands op |> List.map (fun v -> Value_map.find v env)
+      Operation.get_operands op
+      |> List.map (fun v -> box_if_f64 state builder loc (Value_map.find v env))
     with
     | closure :: args -> Value_map.add res (apply closure args) env
     | [] -> failwith "ocaml.apply without a callee"

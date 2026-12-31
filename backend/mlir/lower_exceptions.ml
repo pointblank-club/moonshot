@@ -216,11 +216,13 @@ module Try_op : PATTERN = struct
             Value_map.empty free params
         in
         let body_env = ctx.lower_region ctx body_env body_region in
-        return_ocaml state builder loc (yielded_value body_env body_region));
+        return_ocaml state builder loc
+          (box_if_f64 state builder loc (yielded_value body_env body_region)));
     define_trampoline state builder loc ~sym_name:trampoline_sym ~body_sym
       ~arg_types ~result_types:[result_type];
     let results =
-      call_ocaml_multi state builder loc (Symbol trampoline_sym) ~args:free_llvm
+      call_ocaml_multi state builder loc (Symbol trampoline_sym)
+        ~args:(List.map (box_if_f64 state builder loc) free_llvm)
         ~result_types:[i64; result_type; value_ty]
     in
     let raised, body_result, exn =

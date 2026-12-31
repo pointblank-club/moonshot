@@ -8,7 +8,9 @@ let lower_alloc_boxed ~tag ~is_float_elems ctx loc op env =
     Operation.get_operands op
     |> List.map (fun v ->
         let elem = Value_map.find v env in
-        if is_float_elems then unbox_if_ptr builder loc elem else elem)
+        if is_float_elems
+        then unbox_if_ptr builder loc elem
+        else box_if_f64 ctx.state builder loc elem)
   in
   let block = alloc_block ctx.state builder loc ~tag elems in
   Value_map.add (Operation.get_result op 0) block env
@@ -124,10 +126,7 @@ module Float_array_get_op : PATTERN = struct
       llvm_gep_dynamic builder loc ~elem_type:f64 ~base:arr ~index:untagged_idx
     in
     let loaded = create_llvm_load builder loc ~addr:gep ~result_type:f64 in
-    let boxed =
-      alloc_block ctx.state builder loc ~tag:Obj.double_tag [loaded]
-    in
-    Value_map.add (Operation.get_result op 0) boxed env
+    Value_map.add (Operation.get_result op 0) loaded env
 end
 
 module Float_array_set_op : PATTERN = struct
