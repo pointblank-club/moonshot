@@ -1,5 +1,6 @@
 open Omlir
 open Helpers
+open Runtime_calls
 
 module Binop_op : PATTERN = struct
   let op_name = "ocaml.binop"
@@ -187,7 +188,7 @@ module Binop_op : PATTERN = struct
               ~result_type:f64 loc
           | _ -> failwith "Unsupported float binop"
         in
-        box_float state builder loc computed
+        alloc_block state builder loc ~tag:Obj.double_tag [computed]
       else lower_int_binop state builder loc kind lhs rhs
     in
     Value_map.add (Operation.get_result op 0) res env

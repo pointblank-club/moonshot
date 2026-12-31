@@ -1,5 +1,6 @@
 open Omlir
 open Helpers
+open Runtime_calls
 
 let operand ctx_env op i = Value_map.find (Operation.get_operand op i) ctx_env
 

@@ -1,5 +1,6 @@
 open Omlir
 open Helpers
+open Runtime_calls
 
 let operand_values op env =
   Operation.get_operands op |> List.map (fun v -> Value_map.find v env)

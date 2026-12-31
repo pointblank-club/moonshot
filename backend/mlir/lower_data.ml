@@ -1,5 +1,6 @@
 open Omlir
 open Helpers
+open Runtime_calls
 
 let global_attrs ctx =
   ( Attribute.parse ctx "#llvm.linkage<external>",

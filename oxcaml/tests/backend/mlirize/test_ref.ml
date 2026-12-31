@@ -71,25 +71,16 @@ let%expect_test "ref_basic_ir" =
       %4 = alloca i64, i64 1, align 8
       store i64 %0, ptr %4, align 4
       store i64 %1, ptr %3, align 4
-      %5 = load i64, ptr %3, align 4
-      %6 = load i64, ptr %4, align 4
-      %7 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %6, i64 %5, ptr @caml_initialize, i64 0, ptr addrspace(1) addrspacecast (ptr @camlRef_basic_ir to ptr addrspace(1)), ptr addrspace(1) addrspacecast (ptr @camlRef_basic_ir__test_10_closure to ptr addrspace(1)))
-      %8 = extractvalue { i64, i64, i64 } %7, 0
-      store i64 %8, ptr %4, align 4
-      %9 = extractvalue { i64, i64, i64 } %7, 1
-      store i64 %9, ptr %3, align 4
-      %10 = extractvalue { i64, i64, i64 } %7, 2
-      %11 = load i64, ptr %3, align 4
-      %12 = load i64, ptr %4, align 4
-      %13 = insertvalue { i64, i64, i64 } undef, i64 %12, 0
-      %14 = insertvalue { i64, i64, i64 } %13, i64 %11, 1
-      %15 = insertvalue { i64, i64, i64 } %14, i64 1, 2
-      ret { i64, i64, i64 } %15
+      %5 = call i64 @caml_initialize(ptr addrspace(1) addrspacecast (ptr @camlRef_basic_ir to ptr addrspace(1)), ptr addrspace(1) addrspacecast (ptr @camlRef_basic_ir__test_10_closure to ptr addrspace(1)))
+      %6 = load i64, ptr %3, align 4
+      %7 = load i64, ptr %4, align 4
+      %8 = insertvalue { i64, i64, i64 } undef, i64 %7, 0
+      %9 = insertvalue { i64, i64, i64 } %8, i64 %6, 1
+      %10 = insertvalue { i64, i64, i64 } %9, i64 1, 2
+      ret { i64, i64, i64 } %10
     }
 
-    declare void @caml_initialize()
-
-    declare void @caml_c_call()
+    declare i64 @caml_initialize(ptr addrspace(1), ptr addrspace(1))
 
     ; Function Attrs: noimplicitfloat
     define ocamlcc { i64, i64, i64 } @camlRef_basic_ir__test_10(i64 %0, i64 %1, i64 %2) #0 gc "statepoint-example" {
@@ -142,6 +133,8 @@ let%expect_test "ref_basic_ir" =
     }
 
     declare void @caml_alloc_small_dispatch()
+
+    declare void @caml_c_call()
 
     attributes #0 = { noimplicitfloat "frame-pointer"="reserved" }
 
@@ -226,25 +219,16 @@ let%expect_test "ref_poly_modify_fast_path_ir" =
       %4 = alloca i64, i64 1, align 8
       store i64 %0, ptr %4, align 4
       store i64 %1, ptr %3, align 4
-      %5 = load i64, ptr %3, align 4
-      %6 = load i64, ptr %4, align 4
-      %7 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %6, i64 %5, ptr @caml_initialize, i64 0, ptr addrspace(1) addrspacecast (ptr @camlRef_poly_modify_fast_path_ir to ptr addrspace(1)), ptr addrspace(1) addrspacecast (ptr @camlRef_poly_modify_fast_path_ir__set_8_closure to ptr addrspace(1)))
-      %8 = extractvalue { i64, i64, i64 } %7, 0
-      store i64 %8, ptr %4, align 4
-      %9 = extractvalue { i64, i64, i64 } %7, 1
-      store i64 %9, ptr %3, align 4
-      %10 = extractvalue { i64, i64, i64 } %7, 2
-      %11 = load i64, ptr %3, align 4
-      %12 = load i64, ptr %4, align 4
-      %13 = insertvalue { i64, i64, i64 } undef, i64 %12, 0
-      %14 = insertvalue { i64, i64, i64 } %13, i64 %11, 1
-      %15 = insertvalue { i64, i64, i64 } %14, i64 1, 2
-      ret { i64, i64, i64 } %15
+      %5 = call i64 @caml_initialize(ptr addrspace(1) addrspacecast (ptr @camlRef_poly_modify_fast_path_ir to ptr addrspace(1)), ptr addrspace(1) addrspacecast (ptr @camlRef_poly_modify_fast_path_ir__set_8_closure to ptr addrspace(1)))
+      %6 = load i64, ptr %3, align 4
+      %7 = load i64, ptr %4, align 4
+      %8 = insertvalue { i64, i64, i64 } undef, i64 %7, 0
+      %9 = insertvalue { i64, i64, i64 } %8, i64 %6, 1
+      %10 = insertvalue { i64, i64, i64 } %9, i64 1, 2
+      ret { i64, i64, i64 } %10
     }
 
-    declare void @caml_initialize()
-
-    declare void @caml_c_call()
+    declare i64 @caml_initialize(ptr addrspace(1), ptr addrspace(1))
 
     ; Function Attrs: noimplicitfloat
     define ocamlcc { i64, i64, i64 } @camlRef_poly_modify_fast_path_ir__set_8(i64 %0, i64 %1, ptr addrspace(1) %2, ptr addrspace(1) %3) #0 gc "statepoint-example" {
@@ -254,35 +238,30 @@ let%expect_test "ref_poly_modify_fast_path_ir" =
       store i64 %1, ptr %5, align 4
       %7 = getelementptr i64, ptr addrspace(1) %2, i32 0
       %8 = ptrtoint ptr addrspace(1) %3 to i64
-      %9 = and i64 %8, 1
-      %10 = icmp ne i64 %9, 0
-      br i1 %10, label %11, label %12
+      %9 = load i64, ptr addrspace(1) %7, align 4
+      %10 = and i64 %8, %9
+      %11 = and i64 %10, 1
+      %12 = icmp ne i64 %11, 0
+      br i1 %12, label %13, label %14
 
-    11:                                               ; preds = %4
+    13:                                               ; preds = %4
       store ptr addrspace(1) %3, ptr addrspace(1) %7, align 8
-      br label %19
+      br label %16
 
-    12:                                               ; preds = %4
-      %13 = load i64, ptr %5, align 4
-      %14 = load i64, ptr %6, align 4
-      %15 = call cc129 { i64, i64, i64 } @caml_c_call(i64 %14, i64 %13, ptr @caml_modify, i64 0, ptr addrspace(1) %7, ptr addrspace(1) %3)
-      %16 = extractvalue { i64, i64, i64 } %15, 0
-      store i64 %16, ptr %6, align 4
-      %17 = extractvalue { i64, i64, i64 } %15, 1
-      store i64 %17, ptr %5, align 4
-      %18 = extractvalue { i64, i64, i64 } %15, 2
-      br label %19
+    14:                                               ; preds = %4
+      %15 = call i64 @caml_modify(ptr addrspace(1) %7, ptr addrspace(1) %3)
+      br label %16
 
-    19:                                               ; preds = %11, %12
-      %20 = load i64, ptr %5, align 4
-      %21 = load i64, ptr %6, align 4
-      %22 = insertvalue { i64, i64, i64 } undef, i64 %21, 0
-      %23 = insertvalue { i64, i64, i64 } %22, i64 %20, 1
-      %24 = insertvalue { i64, i64, i64 } %23, i64 1, 2
-      ret { i64, i64, i64 } %24
+    16:                                               ; preds = %13, %14
+      %17 = load i64, ptr %5, align 4
+      %18 = load i64, ptr %6, align 4
+      %19 = insertvalue { i64, i64, i64 } undef, i64 %18, 0
+      %20 = insertvalue { i64, i64, i64 } %19, i64 %17, 1
+      %21 = insertvalue { i64, i64, i64 } %20, i64 1, 2
+      ret { i64, i64, i64 } %21
     }
 
-    declare void @caml_modify()
+    declare i64 @caml_modify(ptr addrspace(1), ptr addrspace(1))
 
     declare void @caml_curry2()
 
