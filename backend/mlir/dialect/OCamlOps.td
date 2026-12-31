@@ -94,6 +94,34 @@ def NotOp : OCaml_Op<"not", [AllTypesMatch<["value", "result"]>]> {
   let assemblyFormat = "$value attr-dict `:` type($result)";
 }
 
+def NegFloatOp : OCaml_Op<"negfloat"> {
+  let summary = "Negates an OCaml float";
+  let arguments = (ins FloatType:$value);
+  let results = (outs FloatType:$result);
+  let assemblyFormat = "$value attr-dict `:` type($value) `->` type($result)";
+}
+
+def AbsFloatOp : OCaml_Op<"absfloat"> {
+  let summary = "Absolute value of an OCaml float";
+  let arguments = (ins FloatType:$value);
+  let results = (outs FloatType:$result);
+  let assemblyFormat = "$value attr-dict `:` type($value) `->` type($result)";
+}
+
+def FloatOfIntOp : OCaml_Op<"float_of_int"> {
+  let summary = "Converts a tagged OCaml int to a boxed OCaml float";
+  let arguments = (ins IntType:$value);
+  let results = (outs FloatType:$result);
+  let assemblyFormat = "$value attr-dict `:` type($value) `->` type($result)";
+}
+
+def IntOfFloatOp : OCaml_Op<"int_of_float"> {
+  let summary = "Converts a boxed OCaml float to a tagged OCaml int";
+  let arguments = (ins FloatType:$value);
+  let results = (outs IntType:$result);
+  let assemblyFormat = "$value attr-dict `:` type($value) `->` type($result)";
+}
+
 def ExternCallOp : OCaml_Op<"extern_call"> {
   let summary = "A call to an OCaml external";
   let arguments = (ins SymbolRefAttr:$callee,
