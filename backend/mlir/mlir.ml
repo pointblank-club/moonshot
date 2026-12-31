@@ -1239,15 +1239,9 @@ let boxed_integer_primitive name =
     ["int32"; "int64"; "nativeint"]
 
 let simple_runtime_primitives =
-  [ "%negfloat", "caml_neg_float";
-    "%absfloat", "caml_abs_float";
-    "%floatofint", "caml_float_of_int";
-    "%intoffloat", "caml_int_of_float";
-    "%string_safe_get", "caml_string_get";
+  [ "%string_safe_get", "caml_string_get";
     "%bytes_safe_get", "caml_bytes_get";
     "%bytes_safe_set", "caml_bytes_set";
-    "%obj_field", "caml_array_unsafe_get";
-    "%obj_set_field", "caml_array_unsafe_set";
     "%obj_dup", "caml_obj_dup";
     "%bswap16", "caml_bswap16";
     "%bswap_int32", "caml_int32_bswap";
@@ -2445,6 +2439,52 @@ and compile_primitive st env block (expr : Typedtree.expression) prim
     | "%obj_size", [value] ->
       array_length st loc block Generic_array
         (create_coerce builder loc block value (ocaml_array_type ctx))
+    | "%obj_field", [obj; index] ->
+      let array = create_coerce builder loc block obj (ocaml_array_type ctx) in
+      let index = create_coerce builder loc block index (ocaml_int_type ctx) in
+      create_coerce builder loc block
+        (with_block builder block (fun () ->
+             Ocaml_ops.Array_get_op.create_value builder ~array ~index
+               ~result_type:(ocaml_value_type ctx) loc))
+        result_type
+    | "%obj_set_field", [obj; index; value] ->
+      let array = create_coerce builder loc block obj (ocaml_array_type ctx) in
+      let index = create_coerce builder loc block index (ocaml_int_type ctx) in
+      let value =
+        create_coerce builder loc block value (ocaml_value_type ctx)
+      in
+      with_block builder block (fun () ->
+          Ocaml_ops.Array_set_op.create_value builder ~array ~index ~value loc)
+    | "%negfloat", [value] ->
+      let value =
+        create_coerce builder loc block value (ocaml_float_type ctx)
+      in
+      create_coerce builder loc block
+        (with_block builder block (fun () ->
+             Ocaml_ops.Neg_float_op.create_value builder ~value loc))
+        result_type
+    | "%absfloat", [value] ->
+      let value =
+        create_coerce builder loc block value (ocaml_float_type ctx)
+      in
+      create_coerce builder loc block
+        (with_block builder block (fun () ->
+             Ocaml_ops.Abs_float_op.create_value builder ~value loc))
+        result_type
+    | "%floatofint", [value] ->
+      let value = create_coerce builder loc block value (ocaml_int_type ctx) in
+      create_coerce builder loc block
+        (with_block builder block (fun () ->
+             Ocaml_ops.Float_of_int_op.create_value builder ~value loc))
+        result_type
+    | "%intoffloat", [value] ->
+      let value =
+        create_coerce builder loc block value (ocaml_float_type ctx)
+      in
+      create_coerce builder loc block
+        (with_block builder block (fun () ->
+             Ocaml_ops.Int_of_float_op.create_value builder ~value loc))
+        result_type
     | "%box_int64", [value] ->
       with_block builder block (fun () ->
           Ocaml_ops.Box_int64_op.create_value builder

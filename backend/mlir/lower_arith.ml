@@ -298,9 +298,105 @@ module Not_op : PATTERN = struct
     Value_map.add (Operation.get_result op 0) res env
 end
 
+module Neg_float_op : PATTERN = struct
+  let op_name = "ocaml.negfloat"
+
+  let lower ctx loc op env =
+    let builder = ctx.builder in
+    let mlir_ctx = OpBuilder.get_context builder in
+    let f64 = Type.f64 mlir_ctx in
+    let fm = llvm_fastmath_none mlir_ctx in
+    let arg =
+      unbox_if_ptr builder loc (Value_map.find (Operation.get_operand op 0) env)
+    in
+    let neg =
+      Llvm_ops.Fneg_op.create_value builder ~fastmath_flags:fm ~operand:arg
+        ~result_type:f64 loc
+    in
+    Value_map.add (Operation.get_result op 0) neg env
+end
+
+module Abs_float_op : PATTERN = struct
+  let op_name = "ocaml.absfloat"
+
+  let lower ctx loc op env =
+    let builder = ctx.builder in
+    let mlir_ctx = OpBuilder.get_context builder in
+    let f64 = Type.f64 mlir_ctx in
+    let i64 = Type.i64 mlir_ctx in
+    let arg =
+      unbox_if_ptr builder loc (Value_map.find (Operation.get_operand op 0) env)
+    in
+    let bits =
+      Llvm_ops.Bitcast_op.create_value builder ~arg ~result_type:i64 loc
+    in
+    let mask = llvm_i64_const builder loc 0x7fff_ffff_ffff_ffffL in
+    let cleared =
+      Llvm_ops.And_op.create_value builder ~lhs:bits ~rhs:mask ~result_type:i64
+        loc
+    in
+    let abs =
+      Llvm_ops.Bitcast_op.create_value builder ~arg:cleared ~result_type:f64 loc
+    in
+    Value_map.add (Operation.get_result op 0) abs env
+end
+
+module Float_of_int_op : PATTERN = struct
+  let op_name = "ocaml.float_of_int"
+
+  let lower ctx loc op env =
+    let builder = ctx.builder in
+    let mlir_ctx = OpBuilder.get_context builder in
+    let f64 = Type.f64 mlir_ctx in
+    let i64 = Type.i64 mlir_ctx in
+    let tagged = Value_map.find (Operation.get_operand op 0) env in
+    let untagged =
+      Llvm_ops.Ashr_op.create_value builder ~lhs:tagged
+        ~rhs:(llvm_i64_const builder loc 1L)
+        ~result_type:i64 loc
+    in
+    let fval =
+      OpBuilder.create_op builder ~attrs:[] ~operands:[untagged] ~results:[f64]
+        ~regions:[] "llvm.sitofp" loc
+      |> fun o -> Operation.get_result o 0
+    in
+    Value_map.add (Operation.get_result op 0) fval env
+end
+
+module Int_of_float_op : PATTERN = struct
+  let op_name = "ocaml.int_of_float"
+
+  let lower ctx loc op env =
+    let builder = ctx.builder in
+    let mlir_ctx = OpBuilder.get_context builder in
+    let i64 = Type.i64 mlir_ctx in
+    let one = llvm_i64_const builder loc 1L in
+    let arg =
+      unbox_if_ptr builder loc (Value_map.find (Operation.get_operand op 0) env)
+    in
+    let ival =
+      OpBuilder.create_op builder ~attrs:[] ~operands:[arg] ~results:[i64]
+        ~regions:[] "llvm.fptosi" loc
+      |> fun o -> Operation.get_result o 0
+    in
+    let shifted =
+      Llvm_ops.Shl_op.create_value builder ~lhs:ival ~rhs:one ~result_type:i64
+        loc
+    in
+    let tagged =
+      Llvm_ops.Or_op.create_value builder ~lhs:shifted ~rhs:one ~result_type:i64
+        loc
+    in
+    Value_map.add (Operation.get_result op 0) tagged env
+end
+
 let patterns : (module PATTERN) list =
   [ (module Binop_op);
     (module Cmp_op);
     (module And_op);
     (module Or_op);
-    (module Not_op) ]
+    (module Not_op);
+    (module Neg_float_op);
+    (module Abs_float_op);
+    (module Float_of_int_op);
+    (module Int_of_float_op) ]

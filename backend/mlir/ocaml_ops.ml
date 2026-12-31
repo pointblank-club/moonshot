@@ -69,6 +69,20 @@ let unit_type ctx = Omlir.Type.parse ctx "!ocaml.unit"
 
 let value_type ctx = Omlir.Type.parse ctx "!ocaml.value"
 
+module Abs_float_op = struct
+  let create builder ~value loc =
+    let ctx = Omlir.Builders.OpBuilder.get_context builder in
+    let attrs = [] in
+    let operands = List.concat [[value]] in
+    let results = List.concat [[float_type ctx]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.absfloat" loc
+
+  let create_value builder ~value loc =
+    Omlir.Operation.get_result (create builder ~value loc) 0
+end
+
 module Alloc_array_op = struct
   let create builder ~elements loc =
     let ctx = Omlir.Builders.OpBuilder.get_context builder in
@@ -601,6 +615,20 @@ module Float_array_set_op = struct
     Omlir.Operation.get_result (create builder ~array ~index ~value loc) 0
 end
 
+module Float_of_int_op = struct
+  let create builder ~value loc =
+    let ctx = Omlir.Builders.OpBuilder.get_context builder in
+    let attrs = [] in
+    let operands = List.concat [[value]] in
+    let results = List.concat [[float_type ctx]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.float_of_int" loc
+
+  let create_value builder ~value loc =
+    Omlir.Operation.get_result (create builder ~value loc) 0
+end
+
 module For_op = struct
   let create builder ~direction ~lower ~upper ~body_region loc =
     let ctx = Omlir.Builders.OpBuilder.get_context builder in
@@ -705,6 +733,20 @@ module If_then_else_op = struct
       0
 end
 
+module Int_of_float_op = struct
+  let create builder ~value loc =
+    let ctx = Omlir.Builders.OpBuilder.get_context builder in
+    let attrs = [] in
+    let operands = List.concat [[value]] in
+    let results = List.concat [[int_type ctx]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.int_of_float" loc
+
+  let create_value builder ~value loc =
+    Omlir.Operation.get_result (create builder ~value loc) 0
+end
+
 module Is_int_op = struct
   let create builder ~value loc =
     let ctx = Omlir.Builders.OpBuilder.get_context builder in
@@ -759,6 +801,20 @@ module Module_op = struct
     let regions = [body] in
     Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
       ~regions "ocaml.module" loc
+end
+
+module Neg_float_op = struct
+  let create builder ~value loc =
+    let ctx = Omlir.Builders.OpBuilder.get_context builder in
+    let attrs = [] in
+    let operands = List.concat [[value]] in
+    let results = List.concat [[float_type ctx]] in
+    let regions = [] in
+    Omlir.Builders.OpBuilder.create_op builder ~attrs ~operands ~results
+      ~regions "ocaml.negfloat" loc
+
+  let create_value builder ~value loc =
+    Omlir.Operation.get_result (create builder ~value loc) 0
 end
 
 module Not_op = struct
