@@ -1240,14 +1240,9 @@ let simple_runtime_primitives =
     "%absfloat", "caml_abs_float";
     "%floatofint", "caml_float_of_int";
     "%intoffloat", "caml_int_of_float";
-    "%string_length", "caml_ml_string_length";
-    "%bytes_length", "caml_ml_bytes_length";
     "%string_safe_get", "caml_string_get";
-    "%string_unsafe_get", "caml_string_get";
     "%bytes_safe_get", "caml_bytes_get";
-    "%bytes_unsafe_get", "caml_bytes_get";
     "%bytes_safe_set", "caml_bytes_set";
-    "%bytes_unsafe_set", "caml_bytes_set";
     "%obj_field", "caml_array_unsafe_get";
     "%obj_set_field", "caml_array_unsafe_set";
     "%obj_dup", "caml_obj_dup";
@@ -2526,6 +2521,22 @@ and compile_primitive st env block (expr : Typedtree.expression) prim
       array_set st loc block
         ~safe:(String.equal name "%floatarray_safe_set")
         Float_array array index value
+    | ("%string_length" | "%bytes_length"), [bytes] ->
+      create_coerce builder loc block
+        (with_block builder block (fun () ->
+             Ocaml_ops.Bytes_len_op.create_value builder ~bytes loc))
+        result_type
+    | ("%string_unsafe_get" | "%bytes_unsafe_get"), [bytes; index] ->
+      let index = create_coerce builder loc block index (ocaml_int_type ctx) in
+      create_coerce builder loc block
+        (with_block builder block (fun () ->
+             Ocaml_ops.Bytes_get_op.create_value builder ~bytes ~index loc))
+        result_type
+    | "%bytes_unsafe_set", [bytes; index; value] ->
+      let index = create_coerce builder loc block index (ocaml_int_type ctx) in
+      let value = create_coerce builder loc block value (ocaml_int_type ctx) in
+      with_block builder block (fun () ->
+          Ocaml_ops.Bytes_set_op.create_value builder ~bytes ~index ~value loc)
     | "%sys_argv", [] -> runtime "caml_sys_argv" [create_unit builder loc block]
     | "%loc_FILE", _ -> create_string builder loc block file
     | "%loc_LINE", _ -> create_int builder loc block line

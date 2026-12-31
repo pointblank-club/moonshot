@@ -285,6 +285,121 @@ module Cpu_relax_op : PATTERN = struct
       env
 end
 
+module Bytes_get_op : PATTERN = struct
+  let op_name = "ocaml.bytes_get"
+
+  let lower ctx loc op env =
+    let builder = ctx.builder in
+    let bytes = Value_map.find (Operation.get_operand op 0) env in
+    let tagged_idx = Value_map.find (Operation.get_operand op 1) env in
+    let mlir_ctx = OpBuilder.get_context builder in
+    let i64 = Type.i64 mlir_ctx in
+    let i8 = Type.i8 mlir_ctx in
+    let one = llvm_i64_const builder loc 1L in
+    let idx =
+      Llvm_ops.Lshr_op.create_value builder ~lhs:tagged_idx ~rhs:one
+        ~result_type:i64 loc
+    in
+    let addr =
+      llvm_gep_dynamic builder loc ~elem_type:i8 ~base:bytes ~index:idx
+    in
+    let byte_i8 = create_llvm_load builder loc ~addr ~result_type:i8 in
+    let byte =
+      Llvm_ops.Zext_op.create_value builder ~arg:byte_i8 ~result_type:i64 loc
+    in
+    let shifted =
+      Llvm_ops.Shl_op.create_value builder ~lhs:byte ~rhs:one ~result_type:i64
+        loc
+    in
+    let tagged =
+      Llvm_ops.Or_op.create_value builder ~lhs:shifted ~rhs:one ~result_type:i64
+        loc
+    in
+    Value_map.add (Operation.get_result op 0) tagged env
+end
+
+module Bytes_set_op : PATTERN = struct
+  let op_name = "ocaml.bytes_set"
+
+  let lower ctx loc op env =
+    let builder = ctx.builder in
+    let bytes = Value_map.find (Operation.get_operand op 0) env in
+    let tagged_idx = Value_map.find (Operation.get_operand op 1) env in
+    let tagged_ch = Value_map.find (Operation.get_operand op 2) env in
+    let mlir_ctx = OpBuilder.get_context builder in
+    let i64 = Type.i64 mlir_ctx in
+    let i8 = Type.i8 mlir_ctx in
+    let one = llvm_i64_const builder loc 1L in
+    let idx =
+      Llvm_ops.Lshr_op.create_value builder ~lhs:tagged_idx ~rhs:one
+        ~result_type:i64 loc
+    in
+    let ch_i64 =
+      Llvm_ops.Lshr_op.create_value builder ~lhs:tagged_ch ~rhs:one
+        ~result_type:i64 loc
+    in
+    let ch =
+      Llvm_ops.Trunc_op.create_value builder ~arg:ch_i64 ~result_type:i8 loc
+    in
+    let addr =
+      llvm_gep_dynamic builder loc ~elem_type:i8 ~base:bytes ~index:idx
+    in
+    create_llvm_store builder loc ~value:ch ~addr;
+    Value_map.add (Operation.get_result op 0) one env
+end
+
+module Bytes_len_op : PATTERN = struct
+  let op_name = "ocaml.bytes_length"
+
+  let lower ctx loc op env =
+    let builder = ctx.builder in
+    let bytes = Value_map.find (Operation.get_operand op 0) env in
+    let mlir_ctx = OpBuilder.get_context builder in
+    let i64 = Type.i64 mlir_ctx in
+    let i8 = Type.i8 mlir_ctx in
+    let one = llvm_i64_const builder loc 1L in
+    let header_gep =
+      llvm_gep_const builder loc ~elem_type:i64 ~base:bytes ~index:(-1)
+    in
+    let header =
+      create_llvm_load builder loc ~addr:header_gep ~result_type:i64
+    in
+    let wosize =
+      Llvm_ops.Lshr_op.create_value builder ~lhs:header
+        ~rhs:(llvm_i64_const builder loc 10L)
+        ~result_type:i64 loc
+    in
+    let byte_size =
+      Llvm_ops.Shl_op.create_value builder ~lhs:wosize
+        ~rhs:(llvm_i64_const builder loc 3L)
+        ~result_type:i64 loc
+    in
+    let last_idx =
+      Llvm_ops.Sub_op.create_value builder ~lhs:byte_size ~rhs:one
+        ~result_type:i64 loc
+    in
+    let pad_addr =
+      llvm_gep_dynamic builder loc ~elem_type:i8 ~base:bytes ~index:last_idx
+    in
+    let pad_i8 = create_llvm_load builder loc ~addr:pad_addr ~result_type:i8 in
+    let pad =
+      Llvm_ops.Zext_op.create_value builder ~arg:pad_i8 ~result_type:i64 loc
+    in
+    let len =
+      Llvm_ops.Sub_op.create_value builder ~lhs:last_idx ~rhs:pad
+        ~result_type:i64 loc
+    in
+    let shifted =
+      Llvm_ops.Shl_op.create_value builder ~lhs:len ~rhs:one ~result_type:i64
+        loc
+    in
+    let tagged =
+      Llvm_ops.Or_op.create_value builder ~lhs:shifted ~rhs:one ~result_type:i64
+        loc
+    in
+    Value_map.add (Operation.get_result op 0) tagged env
+end
+
 let patterns : (module PATTERN) list =
   [ (module Alloc_array_op);
     (module Alloc_record_op);
@@ -295,6 +410,9 @@ let patterns : (module PATTERN) list =
     (module Float_array_get_op);
     (module Float_array_set_op);
     (module Float_array_length_op);
+    (module Bytes_get_op);
+    (module Bytes_set_op);
+    (module Bytes_len_op);
     (module Record_get_op);
     (module Record_set_op);
     (module Box_int64_op);
