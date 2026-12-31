@@ -97,7 +97,9 @@ def NotOp : OCaml_Op<"not", [AllTypesMatch<["value", "result"]>]> {
 def ExternCallOp : OCaml_Op<"extern_call"> {
   let summary = "A call to an OCaml external";
   let arguments = (ins SymbolRefAttr:$callee,
-                       Variadic<Ocaml_Type>:$args);
+                       Variadic<Ocaml_Type>:$args,
+                       OptionalAttr<I64Attr>:$noalloc,
+                       OptionalAttr<I64Attr>:$unboxed_float);
   let results = (outs Ocaml_Type:$result);
   let assemblyFormat =
       "$callee `(` $args `)` attr-dict `:` functional-type($args, results)";
