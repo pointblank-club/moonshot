@@ -357,9 +357,9 @@ let%expect_test "array_get_set_length" =
         %4 = ocaml.constant 0 : !ocaml.int loc(#loc7)
         %5 = ocaml.array_length %2 : !ocaml.array -> !ocaml.int loc(#loc8)
         %6 = ocaml.constant 0 : !ocaml.int loc(#loc8)
-        %7 = ocaml.cmp "ge" %4, %6 : !ocaml.int -> !ocaml.bool loc(#loc8)
+        %7 = ocaml.cmp ge %4, %6 : !ocaml.int -> !ocaml.bool loc(#loc8)
         %8 = ocaml.if_then_else %7 : !ocaml.bool -> !ocaml.bool then {
-          %17 = ocaml.cmp "lt" %4, %5 : !ocaml.int -> !ocaml.bool loc(#loc8)
+          %17 = ocaml.cmp lt %4, %5 : !ocaml.int -> !ocaml.bool loc(#loc8)
           ocaml.yield %17 : !ocaml.bool loc(#loc8)
         } else {
           %17 = ocaml.constant 0 : !ocaml.bool loc(#loc8)
@@ -376,9 +376,9 @@ let%expect_test "array_get_set_length" =
         %11 = ocaml.binop "+" %9, %3 : !ocaml.int, !ocaml.int -> !ocaml.int loc(#loc10)
         %12 = ocaml.array_length %2 : !ocaml.array -> !ocaml.int loc(#loc11)
         %13 = ocaml.constant 0 : !ocaml.int loc(#loc11)
-        %14 = ocaml.cmp "ge" %10, %13 : !ocaml.int -> !ocaml.bool loc(#loc11)
+        %14 = ocaml.cmp ge %10, %13 : !ocaml.int -> !ocaml.bool loc(#loc11)
         %15 = ocaml.if_then_else %14 : !ocaml.bool -> !ocaml.bool then {
-          %17 = ocaml.cmp "lt" %10, %12 : !ocaml.int -> !ocaml.bool loc(#loc11)
+          %17 = ocaml.cmp lt %10, %12 : !ocaml.int -> !ocaml.bool loc(#loc11)
           ocaml.yield %17 : !ocaml.bool loc(#loc11)
         } else {
           %17 = ocaml.constant 0 : !ocaml.bool loc(#loc11)
@@ -1104,9 +1104,9 @@ let%expect_test "float_array_get_set_length" =
         %4 = ocaml.constant 0 : !ocaml.int loc(#loc7)
         %5 = ocaml.float_array_length %2 : !ocaml.float_array -> !ocaml.int loc(#loc8)
         %6 = ocaml.constant 0 : !ocaml.int loc(#loc8)
-        %7 = ocaml.cmp "ge" %4, %6 : !ocaml.int -> !ocaml.bool loc(#loc8)
+        %7 = ocaml.cmp ge %4, %6 : !ocaml.int -> !ocaml.bool loc(#loc8)
         %8 = ocaml.if_then_else %7 : !ocaml.bool -> !ocaml.bool then {
-          %23 = ocaml.cmp "lt" %4, %5 : !ocaml.int -> !ocaml.bool loc(#loc8)
+          %23 = ocaml.cmp lt %4, %5 : !ocaml.int -> !ocaml.bool loc(#loc8)
           ocaml.yield %23 : !ocaml.bool loc(#loc8)
         } else {
           %23 = ocaml.constant 0 : !ocaml.bool loc(#loc8)
@@ -1122,9 +1122,9 @@ let%expect_test "float_array_get_set_length" =
         %10 = ocaml.constant 1 : !ocaml.int loc(#loc9)
         %11 = ocaml.float_array_length %2 : !ocaml.float_array -> !ocaml.int loc(#loc10)
         %12 = ocaml.constant 0 : !ocaml.int loc(#loc10)
-        %13 = ocaml.cmp "ge" %10, %12 : !ocaml.int -> !ocaml.bool loc(#loc10)
+        %13 = ocaml.cmp ge %10, %12 : !ocaml.int -> !ocaml.bool loc(#loc10)
         %14 = ocaml.if_then_else %13 : !ocaml.bool -> !ocaml.bool then {
-          %23 = ocaml.cmp "lt" %10, %11 : !ocaml.int -> !ocaml.bool loc(#loc10)
+          %23 = ocaml.cmp lt %10, %11 : !ocaml.int -> !ocaml.bool loc(#loc10)
           ocaml.yield %23 : !ocaml.bool loc(#loc10)
         } else {
           %23 = ocaml.constant 0 : !ocaml.bool loc(#loc10)
@@ -1141,9 +1141,9 @@ let%expect_test "float_array_get_set_length" =
         %17 = ocaml.binop "+" %9, %15 : !ocaml.float, !ocaml.float -> !ocaml.float loc(#loc12)
         %18 = ocaml.float_array_length %2 : !ocaml.float_array -> !ocaml.int loc(#loc13)
         %19 = ocaml.constant 0 : !ocaml.int loc(#loc13)
-        %20 = ocaml.cmp "ge" %16, %19 : !ocaml.int -> !ocaml.bool loc(#loc13)
+        %20 = ocaml.cmp ge %16, %19 : !ocaml.int -> !ocaml.bool loc(#loc13)
         %21 = ocaml.if_then_else %20 : !ocaml.bool -> !ocaml.bool then {
-          %23 = ocaml.cmp "lt" %16, %18 : !ocaml.int -> !ocaml.bool loc(#loc13)
+          %23 = ocaml.cmp lt %16, %18 : !ocaml.int -> !ocaml.bool loc(#loc13)
           ocaml.yield %23 : !ocaml.bool loc(#loc13)
         } else {
           %23 = ocaml.constant 0 : !ocaml.bool loc(#loc13)

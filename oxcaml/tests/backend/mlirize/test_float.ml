@@ -384,22 +384,22 @@ let%expect_test "float_cmp" =
       ocaml.entry {
         %0 = ocaml.constant 1.500000e+00 : f64 : !ocaml.float loc(#loc1)
         %1 = ocaml.constant 2.000000e+00 : f64 : !ocaml.float loc(#loc2)
-        %2 = ocaml.cmp "lt" %0, %1 : !ocaml.float -> !ocaml.bool loc(#loc1)
+        %2 = ocaml.cmp lt %0, %1 : !ocaml.float -> !ocaml.bool loc(#loc1)
         %3 = ocaml.global "camlFloat_cmp" : !ocaml.value loc(#loc3)
         %4 = ocaml.block_set %3[0] = %2 {initialize} : !ocaml.value, !ocaml.bool -> !ocaml.unit loc(#loc3)
         %5 = ocaml.constant 1.500000e+00 : f64 : !ocaml.float loc(#loc4)
         %6 = ocaml.constant 2.000000e+00 : f64 : !ocaml.float loc(#loc5)
-        %7 = ocaml.cmp "le" %5, %6 : !ocaml.float -> !ocaml.bool loc(#loc4)
+        %7 = ocaml.cmp le %5, %6 : !ocaml.float -> !ocaml.bool loc(#loc4)
         %8 = ocaml.global "camlFloat_cmp" : !ocaml.value loc(#loc6)
         %9 = ocaml.block_set %8[1] = %7 {initialize} : !ocaml.value, !ocaml.bool -> !ocaml.unit loc(#loc6)
         %10 = ocaml.constant 2.000000e+00 : f64 : !ocaml.float loc(#loc7)
         %11 = ocaml.constant 1.500000e+00 : f64 : !ocaml.float loc(#loc8)
-        %12 = ocaml.cmp "ge" %10, %11 : !ocaml.float -> !ocaml.bool loc(#loc7)
+        %12 = ocaml.cmp ge %10, %11 : !ocaml.float -> !ocaml.bool loc(#loc7)
         %13 = ocaml.global "camlFloat_cmp" : !ocaml.value loc(#loc9)
         %14 = ocaml.block_set %13[2] = %12 {initialize} : !ocaml.value, !ocaml.bool -> !ocaml.unit loc(#loc9)
         %15 = ocaml.constant 1.500000e+00 : f64 : !ocaml.float loc(#loc10)
         %16 = ocaml.constant 2.000000e+00 : f64 : !ocaml.float loc(#loc11)
-        %17 = ocaml.cmp "eq" %15, %16 : !ocaml.float -> !ocaml.bool loc(#loc10)
+        %17 = ocaml.cmp eq %15, %16 : !ocaml.float -> !ocaml.bool loc(#loc10)
         %18 = ocaml.global "camlFloat_cmp" : !ocaml.value loc(#loc12)
         %19 = ocaml.block_set %18[3] = %17 {initialize} : !ocaml.value, !ocaml.bool -> !ocaml.unit loc(#loc12)
       } loc(#loc)
@@ -449,9 +449,9 @@ let%expect_test "float_cmp" =
         %7 = llvm.mlir.addressof @camlFloat_cmp.2 : !llvm.ptr
         %8 = llvm.getelementptr %7[8] : (!llvm.ptr) -> !llvm.ptr, i8
         %9 = llvm.addrspacecast %8 : !llvm.ptr to !llvm.ptr<1>
-        %10 = llvm.load %6 : !llvm.ptr<1> -> f64
-        %11 = llvm.load %9 : !llvm.ptr<1> -> f64
-        %12 = llvm.fcmp "olt" %10, %11 : f64
+        %10 = llvm.load %9 : !llvm.ptr<1> -> f64
+        %11 = llvm.load %6 : !llvm.ptr<1> -> f64
+        %12 = llvm.fcmp "olt" %11, %10 : f64
         %13 = llvm.mlir.constant(3 : i64) : i64
         %14 = llvm.mlir.constant(1 : i64) : i64
         %15 = llvm.select %12, %13, %14 : i1, i64
@@ -466,9 +466,9 @@ let%expect_test "float_cmp" =
         %23 = llvm.mlir.addressof @camlFloat_cmp.4 : !llvm.ptr
         %24 = llvm.getelementptr %23[8] : (!llvm.ptr) -> !llvm.ptr, i8
         %25 = llvm.addrspacecast %24 : !llvm.ptr to !llvm.ptr<1>
-        %26 = llvm.load %22 : !llvm.ptr<1> -> f64
-        %27 = llvm.load %25 : !llvm.ptr<1> -> f64
-        %28 = llvm.fcmp "ole" %26, %27 : f64
+        %26 = llvm.load %25 : !llvm.ptr<1> -> f64
+        %27 = llvm.load %22 : !llvm.ptr<1> -> f64
+        %28 = llvm.fcmp "ole" %27, %26 : f64
         %29 = llvm.mlir.constant(3 : i64) : i64
         %30 = llvm.mlir.constant(1 : i64) : i64
         %31 = llvm.select %28, %29, %30 : i1, i64
@@ -483,9 +483,9 @@ let%expect_test "float_cmp" =
         %39 = llvm.mlir.addressof @camlFloat_cmp.6 : !llvm.ptr
         %40 = llvm.getelementptr %39[8] : (!llvm.ptr) -> !llvm.ptr, i8
         %41 = llvm.addrspacecast %40 : !llvm.ptr to !llvm.ptr<1>
-        %42 = llvm.load %38 : !llvm.ptr<1> -> f64
-        %43 = llvm.load %41 : !llvm.ptr<1> -> f64
-        %44 = llvm.fcmp "oge" %42, %43 : f64
+        %42 = llvm.load %41 : !llvm.ptr<1> -> f64
+        %43 = llvm.load %38 : !llvm.ptr<1> -> f64
+        %44 = llvm.fcmp "oge" %43, %42 : f64
         %45 = llvm.mlir.constant(3 : i64) : i64
         %46 = llvm.mlir.constant(1 : i64) : i64
         %47 = llvm.select %44, %45, %46 : i1, i64
@@ -500,9 +500,9 @@ let%expect_test "float_cmp" =
         %55 = llvm.mlir.addressof @camlFloat_cmp.8 : !llvm.ptr
         %56 = llvm.getelementptr %55[8] : (!llvm.ptr) -> !llvm.ptr, i8
         %57 = llvm.addrspacecast %56 : !llvm.ptr to !llvm.ptr<1>
-        %58 = llvm.load %54 : !llvm.ptr<1> -> f64
-        %59 = llvm.load %57 : !llvm.ptr<1> -> f64
-        %60 = llvm.fcmp "oeq" %58, %59 : f64
+        %58 = llvm.load %57 : !llvm.ptr<1> -> f64
+        %59 = llvm.load %54 : !llvm.ptr<1> -> f64
+        %60 = llvm.fcmp "oeq" %59, %58 : f64
         %61 = llvm.mlir.constant(3 : i64) : i64
         %62 = llvm.mlir.constant(1 : i64) : i64
         %63 = llvm.select %60, %61, %62 : i1, i64
@@ -563,24 +563,24 @@ let%expect_test "float_cmp" =
       %4 = alloca i64, i64 1, align 8
       store i64 %0, ptr %4, align 4
       store i64 %1, ptr %3, align 4
-      %5 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.1, i64 8) to ptr addrspace(1)), align 8
-      %6 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.2, i64 8) to ptr addrspace(1)), align 8
-      %7 = fcmp olt double %5, %6
+      %5 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.2, i64 8) to ptr addrspace(1)), align 8
+      %6 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.1, i64 8) to ptr addrspace(1)), align 8
+      %7 = fcmp olt double %6, %5
       %8 = select i1 %7, i64 3, i64 1
       store i64 %8, ptr addrspace(1) addrspacecast (ptr @camlFloat_cmp to ptr addrspace(1)), align 4
-      %9 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.3, i64 8) to ptr addrspace(1)), align 8
-      %10 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.4, i64 8) to ptr addrspace(1)), align 8
-      %11 = fcmp ole double %9, %10
+      %9 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.4, i64 8) to ptr addrspace(1)), align 8
+      %10 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.3, i64 8) to ptr addrspace(1)), align 8
+      %11 = fcmp ole double %10, %9
       %12 = select i1 %11, i64 3, i64 1
       store i64 %12, ptr addrspace(1) getelementptr (i8, ptr addrspace(1) addrspacecast (ptr @camlFloat_cmp to ptr addrspace(1)), i64 8), align 4
-      %13 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.5, i64 8) to ptr addrspace(1)), align 8
-      %14 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.6, i64 8) to ptr addrspace(1)), align 8
-      %15 = fcmp oge double %13, %14
+      %13 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.6, i64 8) to ptr addrspace(1)), align 8
+      %14 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.5, i64 8) to ptr addrspace(1)), align 8
+      %15 = fcmp oge double %14, %13
       %16 = select i1 %15, i64 3, i64 1
       store i64 %16, ptr addrspace(1) getelementptr (i8, ptr addrspace(1) addrspacecast (ptr @camlFloat_cmp to ptr addrspace(1)), i64 16), align 4
-      %17 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.7, i64 8) to ptr addrspace(1)), align 8
-      %18 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.8, i64 8) to ptr addrspace(1)), align 8
-      %19 = fcmp oeq double %17, %18
+      %17 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.8, i64 8) to ptr addrspace(1)), align 8
+      %18 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlFloat_cmp.7, i64 8) to ptr addrspace(1)), align 8
+      %19 = fcmp oeq double %18, %17
       %20 = select i1 %19, i64 3, i64 1
       store i64 %20, ptr addrspace(1) getelementptr (i8, ptr addrspace(1) addrspacecast (ptr @camlFloat_cmp to ptr addrspace(1)), i64 24), align 4
       %21 = load i64, ptr %3, align 4

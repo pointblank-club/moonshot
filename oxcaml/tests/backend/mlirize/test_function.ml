@@ -354,7 +354,7 @@ let%expect_test "function single param" =
       ocaml.function @is_neg("camlFunction_single__is_neg_5") : (!ocaml.int) -> !ocaml.bool {
       ^bb0(%arg0: !ocaml.int loc("function_single.ml":3:20)):
         %0 = ocaml.constant 0 : !ocaml.int loc(#loc6)
-        %1 = ocaml.cmp "lt" %arg0, %0 : !ocaml.int -> !ocaml.bool loc(#loc5)
+        %1 = ocaml.cmp lt %arg0, %0 : !ocaml.int -> !ocaml.bool loc(#loc5)
         ocaml.return %1 : !ocaml.bool loc(#loc5)
       } loc(#loc5)
       ocaml.static_closure "camlFunction_single__is_neg_5_closure" = "camlFunction_single__is_neg_5" loc(#loc1)

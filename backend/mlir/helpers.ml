@@ -20,6 +20,31 @@ let llvm_ptr_type ctx = Type.parse ctx "!llvm.ptr"
    spilled, recorded in the frametable and reloaded around every safepoint. *)
 let llvm_value_type ctx = Type.parse ctx "!llvm.ptr<1>"
 
+let generic_int_type ctx ~width ~kind =
+  Type.parse ctx (Printf.sprintf "!ocaml.boxed_int<%d, \"%s\">" width kind)
+
+let int32_type ctx = generic_int_type ctx ~width:32 ~kind:"int32"
+
+let int64_type ctx = generic_int_type ctx ~width:64 ~kind:"int64"
+
+let nativeint_type ctx = generic_int_type ctx ~width:64 ~kind:"nativeint"
+
+let custom_ops_symbol = function
+  | "int32" -> "caml_int32_ops"
+  | "int64" -> "caml_int64_ops"
+  | "nativeint" -> "caml_nativeint_ops"
+  | k -> failwith ("Unknown boxed integer kind: " ^ k)
+
+(* Returns [Some (width, kind)] for [!ocaml.boxed_int<width, "kind">]. *)
+let parse_generic_int_type ctx ty =
+  if Type.equal ty (int32_type ctx)
+  then Some (32, "int32")
+  else if Type.equal ty (int64_type ctx)
+  then Some (64, "int64")
+  else if Type.equal ty (nativeint_type ctx)
+  then Some (64, "nativeint")
+  else None
+
 let is_immediate_type ctx ty =
   Type.equal ty (Ocaml_ops.int_type ctx)
   || Type.equal ty (Ocaml_ops.bool_type ctx)
@@ -29,8 +54,7 @@ let convert_type ctx ty =
   if
     is_immediate_type ctx ty
     || Type.equal ty (Type.i64 ctx)
-    || Type.equal ty (Ocaml_ops.int64_u_type ctx)
-    || Type.equal ty (Ocaml_ops.int_u_type ctx)
+    || Type.equal ty (Ocaml_ops.int64_utype ctx)
   then Type.i64 ctx
   else if Type.equal ty (Type.f64 ctx)
   then ty

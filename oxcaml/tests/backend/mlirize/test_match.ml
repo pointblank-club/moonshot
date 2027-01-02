@@ -26,7 +26,7 @@ let%expect_test "match_ir" =
       ^bb0(%arg0: !ocaml.value loc("match_ir.ml":4:15)):
         %0 = ocaml.constant 0 : !ocaml.int loc(#loc3)
         %1 = ocaml.coerce %arg0 : !ocaml.value -> !ocaml.int loc(#loc3)
-        %2 = ocaml.cmp "eq" %1, %0 : !ocaml.int -> !ocaml.bool loc(#loc3)
+        %2 = ocaml.cmp eq %1, %0 : !ocaml.int -> !ocaml.bool loc(#loc3)
         %3 = ocaml.if_then_else %2 : !ocaml.bool -> !ocaml.bool then {
           %5 = ocaml.constant 1 : !ocaml.bool loc(#loc2)
           ocaml.yield %5 : !ocaml.bool loc(#loc2)
@@ -43,7 +43,7 @@ let%expect_test "match_ir" =
           %7 = ocaml.if_then_else %6 : !ocaml.bool -> !ocaml.bool then {
             %10 = ocaml.get_tag %arg0 : !ocaml.value -> !ocaml.int loc(#loc5)
             %11 = ocaml.constant 0 : !ocaml.int loc(#loc5)
-            %12 = ocaml.cmp "eq" %10, %11 : !ocaml.int -> !ocaml.bool loc(#loc5)
+            %12 = ocaml.cmp eq %10, %11 : !ocaml.int -> !ocaml.bool loc(#loc5)
             ocaml.yield %12 : !ocaml.bool loc(#loc5)
           } else {
             %10 = ocaml.constant 0 : !ocaml.bool loc(#loc5)

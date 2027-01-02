@@ -63,10 +63,19 @@ def ExternOp : OCaml_Op<"extern", [
   let assemblyFormat = "$sym_name attr-dict `:` $function_type";
 }
 
+def CmpPred : I64EnumAttr<"CmpPred", "OCaml comparison predicate", [
+  I64EnumAttrCase<"Eq", 0, "eq">,
+  I64EnumAttrCase<"Ne", 1, "ne">,
+  I64EnumAttrCase<"Lt", 2, "lt">,
+  I64EnumAttrCase<"Le", 3, "le">,
+  I64EnumAttrCase<"Gt", 4, "gt">,
+  I64EnumAttrCase<"Ge", 5, "ge">,
+  I64EnumAttrCase<"Compare", 6, "compare">
+]>;
+
 def CmpOp : OCaml_Op<"cmp", [AllTypesMatch<["lhs", "rhs"]>]> {
-  // predicate is "lt", "gt", "eq" or "ne"
-  let summary = "Compare two tagged OCaml ints, yielding an OCaml bool";
-  let arguments = (ins StrAttr:$predicate, Ocaml_Type:$lhs, Ocaml_Type:$rhs);
+  let summary = "Compare two OCaml values, yielding an OCaml bool (or tagged -1/0/1 for compare)";
+  let arguments = (ins CmpPred:$predicate, Ocaml_Type:$lhs, Ocaml_Type:$rhs);
   let results = (outs BoolType:$result);
   let assemblyFormat =
       "$predicate $lhs `,` $rhs attr-dict `:` "
@@ -108,19 +117,6 @@ def AbsFloatOp : OCaml_Op<"absfloat"> {
   let assemblyFormat = "$value attr-dict `:` type($value) `->` type($result)";
 }
 
-def FloatOfIntOp : OCaml_Op<"float_of_int"> {
-  let summary = "Converts a tagged OCaml int to a boxed OCaml float";
-  let arguments = (ins IntType:$value);
-  let results = (outs FloatType:$result);
-  let assemblyFormat = "$value attr-dict `:` type($value) `->` type($result)";
-}
-
-def IntOfFloatOp : OCaml_Op<"int_of_float"> {
-  let summary = "Converts a boxed OCaml float to a tagged OCaml int";
-  let arguments = (ins FloatType:$value);
-  let results = (outs IntType:$result);
-  let assemblyFormat = "$value attr-dict `:` type($value) `->` type($result)";
-}
 
 def ExternCallOp : OCaml_Op<"extern_call"> {
   let summary = "A call to an OCaml external";
@@ -230,6 +226,27 @@ def BinOp : OCaml_Op<"binop"> {
   let assemblyFormat =
       "$op_name $lhs `,` $rhs attr-dict `:` "
       "type($lhs) `,` type($rhs) `->` type($result)";
+}
+
+def IntUnOpKind : I64EnumAttr<"IntUnOpKind", "OCaml integer unary operator", [
+  I64EnumAttrCase<"Neg", 0, "neg">,
+  I64EnumAttrCase<"Bswap", 1, "bswap">
+]>;
+
+def IntUnOp : OCaml_Op<"int_unop", [Pure]> {
+  let summary = "A unary operation on an OCaml integer type";
+  let arguments = (ins IntUnOpKind:$op_name, AnyIntType:$operand);
+  let results = (outs AnyIntType:$result);
+  let assemblyFormat =
+      "$op_name $operand attr-dict `:` type($operand) `->` type($result)";
+}
+
+def IntCastOp : OCaml_Op<"int_cast", [Pure]> {
+  let summary = "Converts between OCaml integer types (and float)";
+  let arguments = (ins AnyIntOrFloatType:$value);
+  let results = (outs AnyIntOrFloatType:$result);
+  let assemblyFormat =
+      "$value attr-dict `:` type($value) `->` type($result)";
 }
 
 def ConstantOp : OCaml_Op<"constant", [ConstantLike, Pure]> {
@@ -561,13 +578,13 @@ def CpuRelaxOp : OCaml_Op<"cpu_relax"> {
 
 def DomainIndexOp : OCaml_Op<"domain_index"> {
   let summary = "Reads the current domain index as an untagged integer";
-  let results = (outs IntUType:$result);
+  let results = (outs Int64UType:$result);
   let assemblyFormat = "attr-dict `:` type($result)";
 }
 
 def TagIntOp : OCaml_Op<"tag_int", [Pure]> {
   let summary = "Tags an untagged integer into an OCaml int";
-  let arguments = (ins IntUType:$value);
+  let arguments = (ins Int64UType:$value);
   let results = (outs IntType:$result);
   let assemblyFormat = "$value attr-dict `:` type($value) `->` type($result)";
 }

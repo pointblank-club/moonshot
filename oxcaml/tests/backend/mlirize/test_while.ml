@@ -39,7 +39,7 @@ let%expect_test "while_ir" =
         %2 = ocaml.while : !ocaml.unit cond {
           %4 = ocaml.record_get %1[0] : !ocaml.record -> !ocaml.int loc(#loc6)
           %5 = ocaml.constant 3 : !ocaml.int loc(#loc7)
-          %6 = ocaml.cmp "lt" %4, %5 : !ocaml.int -> !ocaml.bool loc(#loc6)
+          %6 = ocaml.cmp lt %4, %5 : !ocaml.int -> !ocaml.bool loc(#loc6)
           ocaml.yield %6 : !ocaml.bool loc(#loc5)
         } do {
           %4 = ocaml.record_get %1[0] : !ocaml.record -> !ocaml.int loc(#loc8)

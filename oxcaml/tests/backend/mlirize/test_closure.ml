@@ -456,7 +456,7 @@ let%expect_test "mutually recursive closures" =
         %0 = ocaml.closure_field %arg1[5] : !ocaml.closure -> !ocaml.int loc(#loc4)
         %1 = ocaml.closure_offset %arg1[3] : !ocaml.closure -> !ocaml.closure loc(#loc4)
         %2 = ocaml.constant 0 : !ocaml.int loc(#loc5)
-        %3 = ocaml.cmp "eq" %arg0, %2 : !ocaml.int -> !ocaml.bool loc(#loc6)
+        %3 = ocaml.cmp eq %arg0, %2 : !ocaml.int -> !ocaml.bool loc(#loc6)
         %4 = ocaml.if_then_else %3 : !ocaml.bool -> !ocaml.bool then {
           %5 = ocaml.constant 1 : !ocaml.bool loc(#loc7)
           ocaml.yield %5 : !ocaml.bool loc(#loc4)
@@ -472,7 +472,7 @@ let%expect_test "mutually recursive closures" =
         %0 = ocaml.closure_field %arg1[2] : !ocaml.closure -> !ocaml.int loc(#loc10)
         %1 = ocaml.closure_offset %arg1[-3] : !ocaml.closure -> !ocaml.closure loc(#loc10)
         %2 = ocaml.constant 0 : !ocaml.int loc(#loc11)
-        %3 = ocaml.cmp "eq" %arg0, %2 : !ocaml.int -> !ocaml.bool loc(#loc12)
+        %3 = ocaml.cmp eq %arg0, %2 : !ocaml.int -> !ocaml.bool loc(#loc12)
         %4 = ocaml.if_then_else %3 : !ocaml.bool -> !ocaml.bool then {
           %5 = ocaml.constant 0 : !ocaml.bool loc(#loc13)
           ocaml.yield %5 : !ocaml.bool loc(#loc10)
@@ -522,7 +522,7 @@ let%expect_test "function cases" =
       ocaml.function @f("camlClosure_cases__f_4") : (!ocaml.int) -> !ocaml.int {
       ^bb0(%arg0: !ocaml.int loc("closure_cases.ml":2:13)):
         %0 = ocaml.constant 0 : !ocaml.int loc(#loc3)
-        %1 = ocaml.cmp "eq" %arg0, %0 : !ocaml.int -> !ocaml.bool loc(#loc3)
+        %1 = ocaml.cmp eq %arg0, %0 : !ocaml.int -> !ocaml.bool loc(#loc3)
         %2 = ocaml.if_then_else %1 : !ocaml.bool -> !ocaml.bool then {
           %4 = ocaml.constant 1 : !ocaml.bool loc(#loc2)
           ocaml.yield %4 : !ocaml.bool loc(#loc2)
