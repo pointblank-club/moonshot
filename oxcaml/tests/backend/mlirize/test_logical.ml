@@ -22,11 +22,11 @@ let%expect_test "logical operators" =
       ocaml.entry {
         %0 = ocaml.constant 3 : !ocaml.int loc(#loc1)
         %1 = ocaml.constant 5 : !ocaml.int loc(#loc2)
-        %2 = ocaml.cmp "lt" %0, %1 : !ocaml.int -> !ocaml.bool loc(#loc1)
+        %2 = ocaml.cmp lt %0, %1 : !ocaml.int -> !ocaml.bool loc(#loc1)
         %3 = ocaml.if_then_else %2 : !ocaml.bool -> !ocaml.bool then {
           %18 = ocaml.constant 2 : !ocaml.int loc(#loc3)
           %19 = ocaml.constant 1 : !ocaml.int loc(#loc4)
-          %20 = ocaml.cmp "lt" %18, %19 : !ocaml.int -> !ocaml.bool loc(#loc3)
+          %20 = ocaml.cmp lt %18, %19 : !ocaml.int -> !ocaml.bool loc(#loc3)
           ocaml.yield %20 : !ocaml.bool loc(#loc1)
         } else {
           %18 = ocaml.constant 0 : !ocaml.bool loc(#loc1)
@@ -36,21 +36,21 @@ let%expect_test "logical operators" =
         %5 = ocaml.block_set %4[0] = %3 {initialize} : !ocaml.value, !ocaml.bool -> !ocaml.unit loc(#loc5)
         %6 = ocaml.constant 1 : !ocaml.int loc(#loc6)
         %7 = ocaml.constant 2 : !ocaml.int loc(#loc7)
-        %8 = ocaml.cmp "lt" %6, %7 : !ocaml.int -> !ocaml.bool loc(#loc6)
+        %8 = ocaml.cmp lt %6, %7 : !ocaml.int -> !ocaml.bool loc(#loc6)
         %9 = ocaml.if_then_else %8 : !ocaml.bool -> !ocaml.bool then {
           %18 = ocaml.constant 1 : !ocaml.bool loc(#loc6)
           ocaml.yield %18 : !ocaml.bool loc(#loc6)
         } else {
           %18 = ocaml.constant 5 : !ocaml.int loc(#loc8)
           %19 = ocaml.constant 4 : !ocaml.int loc(#loc9)
-          %20 = ocaml.cmp "lt" %18, %19 : !ocaml.int -> !ocaml.bool loc(#loc8)
+          %20 = ocaml.cmp lt %18, %19 : !ocaml.int -> !ocaml.bool loc(#loc8)
           ocaml.yield %20 : !ocaml.bool loc(#loc6)
         } loc(#loc6)
         %10 = ocaml.global "camlLogical" : !ocaml.value loc(#loc10)
         %11 = ocaml.block_set %10[1] = %9 {initialize} : !ocaml.value, !ocaml.bool -> !ocaml.unit loc(#loc10)
         %12 = ocaml.constant 1 : !ocaml.int loc(#loc11)
         %13 = ocaml.constant 2 : !ocaml.int loc(#loc12)
-        %14 = ocaml.cmp "lt" %12, %13 : !ocaml.int -> !ocaml.bool loc(#loc13)
+        %14 = ocaml.cmp lt %12, %13 : !ocaml.int -> !ocaml.bool loc(#loc13)
         %15 = ocaml.not %14 : !ocaml.bool loc(#loc14)
         %16 = ocaml.global "camlLogical" : !ocaml.value loc(#loc15)
         %17 = ocaml.block_set %16[2] = %15 {initialize} : !ocaml.value, !ocaml.bool -> !ocaml.unit loc(#loc15)

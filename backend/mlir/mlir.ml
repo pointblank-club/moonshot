@@ -368,11 +368,11 @@ and map_constr env ctx ty path args =
   else if is Predef.path_floatarray
   then ocaml_float_array_type ctx
   else if is Predef.path_unboxed_int
-  then Ocaml_ops.int_u_type ctx
+  then Ocaml_ops.int64_utype ctx
   else if is Predef.path_lexing_position
   then ocaml_record_type ctx
   else if is Predef.path_unboxed_int64
-  then Ocaml_ops.int64_u_type ctx
+  then Ocaml_ops.int64_utype ctx
   else if is Predef.path_array
   then
     match args with
@@ -729,10 +729,11 @@ let bounds_checked st loc block kind array index ~result_type ~inline ~checked =
   let in_bounds =
     create_if builder loc block
       ~cond:
-        (create_cmp builder loc block "ge" index
+        (create_cmp builder loc block Ocaml_ops.Cmp_pred.Ge index
            (create_int builder loc block 0))
       ~result_type:(ocaml_bool_type ctx)
-      ~then_:(fun b -> create_cmp builder loc b "lt" index length)
+      ~then_:(fun b ->
+        create_cmp builder loc b Ocaml_ops.Cmp_pred.Lt index length)
       ~else_:(fun b -> create_bool builder loc b false)
   in
   create_if builder loc block ~cond:in_bounds ~result_type ~then_:inline
@@ -753,7 +754,7 @@ let array_get st loc block ~safe kind array index result_type =
         index result_type
     | Generic_array ->
       let is_float =
-        create_cmp builder loc block "eq"
+        create_cmp builder loc block Ocaml_ops.Cmp_pred.Eq
           (create_get_tag builder loc block array)
           (create_int builder loc block Obj.double_array_tag)
       in
@@ -794,7 +795,7 @@ let array_set st loc block ~safe kind array index value =
         index value
     | Generic_array ->
       let is_float =
-        create_cmp builder loc block "eq"
+        create_cmp builder loc block Ocaml_ops.Cmp_pred.Eq
           (create_get_tag builder loc block array)
           (create_int builder loc block Obj.double_array_tag)
       in
@@ -855,7 +856,8 @@ let lazy_force st block ~loc ~error_loc value result_type =
     ~else_:(fun b ->
       let tag = create_get_tag builder loc b value in
       let has_tag t b =
-        create_cmp builder loc b "eq" tag (create_int builder loc b t)
+        create_cmp builder loc b Ocaml_ops.Cmp_pred.Eq tag
+          (create_int builder loc b t)
       in
       create_if builder loc b
         ~cond:(has_tag Runtimetags.forward_tag b)
@@ -902,7 +904,7 @@ let rec irrefutable (pat : Typedtree.pattern) =
 let int_equal st loc block value n =
   let builder = st.builder in
   let ctx = OpBuilder.get_context builder in
-  create_cmp builder loc block "eq"
+  create_cmp builder loc block Ocaml_ops.Cmp_pred.Eq
     (create_coerce builder loc block value (ocaml_int_type ctx))
     (create_int builder loc block n)
 
@@ -910,7 +912,7 @@ let physical_equal st loc block lhs rhs =
   let builder = st.builder in
   let ctx = OpBuilder.get_context builder in
   let word v = create_coerce builder loc block v (ocaml_int_type ctx) in
-  create_cmp builder loc block "eq" (word lhs) (word rhs)
+  create_cmp builder loc block Ocaml_ops.Cmp_pred.Eq (word lhs) (word rhs)
 
 (* Short-circuit conjunction of tests; [None] stands for a test that always
    succeeds. Each test is built only where the previous ones hold, so it may
@@ -956,7 +958,7 @@ let constant_test st loc block ~(error_loc : Ocaml_location.t) value
         create_string builder loc block s ]
       (ocaml_bool_type ctx)
   | Const_float f ->
-    create_cmp builder loc block "eq"
+    create_cmp builder loc block Ocaml_ops.Cmp_pred.Eq
       (create_coerce builder loc block value (ocaml_float_type ctx))
       (create_float builder loc block (float_of_string f))
   | Const_int32 n -> boxed_equal "caml_int32_of_string" (Int32.to_string n)
@@ -1245,10 +1247,6 @@ let simple_runtime_primitives =
     "%bytes_safe_get", "caml_bytes_get";
     "%bytes_safe_set", "caml_bytes_set";
     "%obj_dup", "caml_obj_dup";
-    "%bswap16", "caml_bswap16";
-    "%bswap_int32", "caml_int32_bswap";
-    "%bswap_int64", "caml_int64_bswap";
-    "%bswap_native", "caml_nativeint_bswap";
     "%atomic_load", "caml_atomic_load";
     "%atomic_set", "caml_atomic_set";
     "%atomic_exchange", "caml_atomic_exchange";
@@ -1344,12 +1342,12 @@ let is_value_repr = function
   | _ -> false
 
 let comparisons =
-  [ "%equal", ("eq", "caml_equal");
-    "%notequal", ("ne", "caml_notequal");
-    "%lessthan", ("lt", "caml_lessthan");
-    "%lessequal", ("le", "caml_lessequal");
-    "%greaterthan", ("gt", "caml_greaterthan");
-    "%greaterequal", ("ge", "caml_greaterequal") ]
+  [ "%equal", (Ocaml_ops.Cmp_pred.Eq, "caml_equal");
+    "%notequal", (Ocaml_ops.Cmp_pred.Ne, "caml_notequal");
+    "%lessthan", (Ocaml_ops.Cmp_pred.Lt, "caml_lessthan");
+    "%lessequal", (Ocaml_ops.Cmp_pred.Le, "caml_lessequal");
+    "%greaterthan", (Ocaml_ops.Cmp_pred.Gt, "caml_greaterthan");
+    "%greaterequal", (Ocaml_ops.Cmp_pred.Ge, "caml_greaterequal") ]
 
 let int_binops =
   Ocaml_ops.Bin_op_kind.
@@ -2059,7 +2057,7 @@ and compile_expr_desc st (env : env) block (expr : Typedtree.expression) =
       in
       create_if builder loc block
         ~cond:
-          (create_cmp builder loc block "eq"
+          (create_cmp builder loc block Ocaml_ops.Cmp_pred.Eq
              (create_get_tag builder loc block outcome)
              (create_int builder loc block 0))
         ~result_type
@@ -2399,8 +2397,43 @@ and compile_primitive st env block (expr : Typedtree.expression) prim
     | ("%ignore" | "%poll"), _ -> create_unit builder loc block
     | "%cpu_relax", _ ->
       with_block builder block (fun () ->
-          Ocaml_ops.Cpu_relax_op.create_value builder
-            ~result_type:(ocaml_unit_type ctx) loc)
+          Ocaml_ops.Cpu_relax_op.create_value builder loc)
+    | "%sendself", [obj; lab] ->
+      let obj_val =
+        create_coerce builder loc block obj (ocaml_value_type ctx)
+      in
+      let table = field_value st loc block obj_val 0 in
+      let table_arr =
+        create_coerce builder loc block table (ocaml_array_type ctx)
+      in
+      let lab = create_coerce builder loc block lab (ocaml_int_type ctx) in
+      let meth =
+        create_array_get builder loc block table_arr lab
+          (Ocaml_ops.closure_type ctx)
+      in
+      create_apply builder loc block meth [obj_val] result_type
+    | "%send", [obj; tag] | "%sendcache", [obj; tag; _; _] ->
+      let obj_val =
+        create_coerce builder loc block obj (ocaml_value_type ctx)
+      in
+      let tag_val = create_coerce builder loc block tag (ocaml_int_type ctx) in
+      let meth =
+        create_runtime_call st loc block "caml_get_public_method"
+          [obj_val; tag_val]
+          (Ocaml_ops.closure_type ctx)
+      in
+      create_apply builder loc block meth [obj_val] result_type
+    | name, loc_val :: rest
+      when String.starts_with ~prefix:"%atomic_" name
+           && String.ends_with ~suffix:"_loc" name ->
+      let base = String.sub name 1 (String.length name - 5) in
+      let symbol = "caml_" ^ base ^ "_field" in
+      let loc_val =
+        create_coerce builder loc block loc_val (ocaml_value_type ctx)
+      in
+      let obj = field_value st loc block loc_val 0 in
+      let ofs = field_value st loc block loc_val 1 in
+      create_runtime_call st loc block symbol (obj :: ofs :: rest) result_type
     | _, [lhs; rhs] when List.mem_assoc name int_binops ->
       create_binop builder loc block (List.assoc name int_binops) lhs rhs
     | _, [lhs; rhs] when List.mem_assoc name float_binops ->
@@ -2423,16 +2456,21 @@ and compile_primitive st env block (expr : Typedtree.expression) prim
           (create_coerce builder loc block rhs (Value.get_type lhs))
       else runtime runtime_symbol [lhs; rhs]
     | "%compare", [lhs; rhs] ->
-      let symbol =
-        if arg_is is_immediate_type 0
-        then "caml_int_compare"
-        else if arg_is is_float_type 0
-        then "caml_float_compare"
-        else if arg_is is_string_type 0
-        then "caml_string_compare"
-        else "caml_compare"
-      in
-      runtime symbol [lhs; rhs]
+      if
+        (arg_is is_immediate_type 0 && arg_is is_immediate_type 1)
+        || (arg_is is_float_type 0 && arg_is is_float_type 1)
+      then
+        let rhs = create_coerce builder loc block rhs (Value.get_type lhs) in
+        create_coerce builder loc block
+          (create_cmp builder loc block Ocaml_ops.Cmp_pred.Compare lhs rhs)
+          result_type
+      else
+        let symbol =
+          if arg_is is_string_type 0
+          then "caml_string_compare"
+          else "caml_compare"
+        in
+        runtime symbol [lhs; rhs]
     | "%eq", [lhs; rhs] -> physical_equal st loc block lhs rhs
     | "%noteq", [lhs; rhs] ->
       create_not builder loc block (physical_equal st loc block lhs rhs)
@@ -2442,14 +2480,14 @@ and compile_primitive st env block (expr : Typedtree.expression) prim
         (create_coerce builder loc block value (ocaml_value_type ctx))
     | "%domain_index", _ ->
       with_block builder block (fun () ->
-          Ocaml_ops.Domain_index_op.create_value builder
-            ~result_type:(Ocaml_ops.int_u_type ctx) loc)
+          Ocaml_ops.Domain_index_op.create_value builder loc)
     | "%tag_int", [value] ->
       with_block builder block (fun () ->
           Ocaml_ops.Tag_int_op.create_value builder
             ~value:
-              (create_coerce builder loc block value (Ocaml_ops.int_u_type ctx))
-            ~result_type:(ocaml_int_type ctx) loc)
+              (create_coerce builder loc block value
+                 (Ocaml_ops.int64_utype ctx))
+            loc)
     | "%obj_size", [value] ->
       array_length st loc block Generic_array
         (create_coerce builder loc block value (ocaml_array_type ctx))
@@ -2489,7 +2527,8 @@ and compile_primitive st env block (expr : Typedtree.expression) prim
       let value = create_coerce builder loc block value (ocaml_int_type ctx) in
       create_coerce builder loc block
         (with_block builder block (fun () ->
-             Ocaml_ops.Float_of_int_op.create_value builder ~value loc))
+             Ocaml_ops.Int_cast_op.create_value builder ~value
+               ~result_type:(ocaml_float_type ctx) loc))
         result_type
     | "%intoffloat", [value] ->
       let value =
@@ -2497,38 +2536,36 @@ and compile_primitive st env block (expr : Typedtree.expression) prim
       in
       create_coerce builder loc block
         (with_block builder block (fun () ->
-             Ocaml_ops.Int_of_float_op.create_value builder ~value loc))
+             Ocaml_ops.Int_cast_op.create_value builder ~value
+               ~result_type:(ocaml_int_type ctx) loc))
         result_type
     | "%box_int64", [value] ->
       with_block builder block (fun () ->
           Ocaml_ops.Box_int64_op.create_value builder
             ~value:
               (create_coerce builder loc block value
-                 (Ocaml_ops.int64_u_type ctx))
-            ~result_type:(ocaml_value_type ctx) loc)
+                 (Ocaml_ops.int64_utype ctx))
+            loc)
     | "%unbox_int64", [value] ->
       with_block builder block (fun () ->
           Ocaml_ops.Unbox_int64_op.create_value builder
             ~value:
               (create_coerce builder loc block value (ocaml_value_type ctx))
-            ~result_type:(Ocaml_ops.int64_u_type ctx)
             loc)
     | "%get_idx", [base; offset]
-      when Type.equal (Value.get_type offset) (Ocaml_ops.int64_u_type ctx)
-           && Type.equal result_type (Ocaml_ops.int64_u_type ctx) ->
+      when Type.equal (Value.get_type offset) (Ocaml_ops.int64_utype ctx)
+           && Type.equal result_type (Ocaml_ops.int64_utype ctx) ->
       with_block builder block (fun () ->
           Ocaml_ops.Get_idx_int64_op.create_value builder
             ~base:(create_coerce builder loc block base (ocaml_value_type ctx))
-            ~offset
-            ~result_type:(Ocaml_ops.int64_u_type ctx)
-            loc)
+            ~offset loc)
     | "%set_idx", [base; offset; value]
-      when Type.equal (Value.get_type offset) (Ocaml_ops.int64_u_type ctx)
-           && Type.equal (Value.get_type value) (Ocaml_ops.int64_u_type ctx) ->
+      when Type.equal (Value.get_type offset) (Ocaml_ops.int64_utype ctx)
+           && Type.equal (Value.get_type value) (Ocaml_ops.int64_utype ctx) ->
       with_block builder block (fun () ->
           Ocaml_ops.Set_idx_int64_op.create_value builder
             ~base:(create_coerce builder loc block base (ocaml_value_type ctx))
-            ~offset ~value ~result_type:(ocaml_unit_type ctx) loc)
+            ~offset ~value loc)
     | "%raise_with_backtrace", [exn; bt] ->
       ignore (runtime "caml_restore_raw_backtrace" [exn; bt] : Value.t);
       create_raise st loc block ~kind:"reraise" exn result_type
@@ -2614,8 +2651,122 @@ and compile_primitive st env block (expr : Typedtree.expression) prim
         result_type
     | _, _ when List.mem_assoc name simple_runtime_primitives ->
       runtime (List.assoc name simple_runtime_primitives) values
-    | _, _ when Option.is_some (boxed_integer_primitive name) ->
-      runtime (Option.get (boxed_integer_primitive name)) values
+    | "%bswap16", [x] ->
+      let int_ty = ocaml_int_type ctx in
+      let xi = create_coerce builder loc block x int_ty in
+      let res =
+        with_block builder block (fun () ->
+            Ocaml_ops.Int_un_op.create_value builder ~op_name:Bswap ~operand:xi
+              ~result_type:int_ty loc)
+      in
+      create_coerce builder loc block res result_type
+    | ("%bswap_int32" | "%bswap_int64" | "%bswap_native"), [x] ->
+      let ity =
+        match name with
+        | "%bswap_int32" -> Helpers.int32_type ctx
+        | "%bswap_int64" -> Helpers.int64_type ctx
+        | _ -> Helpers.nativeint_type ctx
+      in
+      let xi = create_coerce builder loc block x ity in
+      let res =
+        with_block builder block (fun () ->
+            Ocaml_ops.Int_un_op.create_value builder ~op_name:Bswap ~operand:xi
+              ~result_type:ity loc)
+      in
+      create_coerce builder loc block res result_type
+    | _, _ when Option.is_some (boxed_integer_primitive name) -> (
+      let ity_of_kind = function
+        | "int32" -> Helpers.int32_type ctx
+        | "int64" -> Helpers.int64_type ctx
+        | "nativeint" -> Helpers.nativeint_type ctx
+        | k -> failwith ("Unknown boxed int kind: " ^ k)
+      in
+      let parse_kind_op prim =
+        List.find_map
+          (fun kind ->
+            let prefix = "%" ^ kind ^ "_" in
+            if String.starts_with ~prefix prim
+            then
+              let op =
+                String.sub prim (String.length prefix)
+                  (String.length prim - String.length prefix)
+              in
+              Some (kind, op)
+            else None)
+          ["int32"; "int64"; "nativeint"]
+      in
+      let binop_of_str = function
+        | "add" -> Some Ocaml_ops.Bin_op_kind.Add
+        | "sub" -> Some Ocaml_ops.Bin_op_kind.Sub
+        | "mul" -> Some Ocaml_ops.Bin_op_kind.Mul
+        | "div" -> Some Ocaml_ops.Bin_op_kind.Div
+        | "mod" -> Some Ocaml_ops.Bin_op_kind.Mod
+        | "and" -> Some Ocaml_ops.Bin_op_kind.Land
+        | "or" -> Some Ocaml_ops.Bin_op_kind.Lor
+        | "xor" -> Some Ocaml_ops.Bin_op_kind.Lxor
+        | "lsl" -> Some Ocaml_ops.Bin_op_kind.Lsl
+        | "lsr" -> Some Ocaml_ops.Bin_op_kind.Lsr
+        | "asr" -> Some Ocaml_ops.Bin_op_kind.Asr
+        | _ -> None
+      in
+      let emit_unop op_name src_ty dst_ty a =
+        let xi = create_coerce builder loc block a src_ty in
+        let res =
+          with_block builder block (fun () ->
+              Ocaml_ops.Int_un_op.create_value builder ~op_name ~operand:xi
+                ~result_type:dst_ty loc)
+        in
+        create_coerce builder loc block res result_type
+      in
+      let emit_cast src_ty dst_ty a =
+        let xi = create_coerce builder loc block a src_ty in
+        let res =
+          with_block builder block (fun () ->
+              Ocaml_ops.Int_cast_op.create_value builder ~value:xi
+                ~result_type:dst_ty loc)
+        in
+        create_coerce builder loc block res result_type
+      in
+      match parse_kind_op name, values with
+      | Some (kind, op_str), [a; b] when Option.is_some (binop_of_str op_str) ->
+        let op_name = Option.get (binop_of_str op_str) in
+        let ity = ity_of_kind kind in
+        let lhs = create_coerce builder loc block a ity in
+        let rhs =
+          match op_name with
+          | Lsl | Lsr | Asr ->
+            create_coerce builder loc block b (ocaml_int_type ctx)
+          | _ -> create_coerce builder loc block b ity
+        in
+        let res =
+          with_block builder block (fun () ->
+              Ocaml_ops.Bin_op.create_value builder ~op_name ~lhs ~rhs
+                ~result_type:ity loc)
+        in
+        create_coerce builder loc block res result_type
+      | Some (kind, "neg"), [a] ->
+        let ity = ity_of_kind kind in
+        emit_unop Neg ity ity a
+      | Some (kind, "bswap"), [a] ->
+        let ity = ity_of_kind kind in
+        emit_unop Bswap ity ity a
+      | Some (kind, "of_int"), [a] ->
+        emit_cast (ocaml_int_type ctx) (ity_of_kind kind) a
+      | Some (kind, "to_int"), [a] ->
+        emit_cast (ity_of_kind kind) (ocaml_int_type ctx) a
+      | Some (kind, "of_int32"), [a] ->
+        emit_cast (Helpers.int32_type ctx) (ity_of_kind kind) a
+      | Some (kind, "to_int32"), [a] ->
+        emit_cast (ity_of_kind kind) (Helpers.int32_type ctx) a
+      | Some (kind, "of_nativeint"), [a] ->
+        emit_cast (Helpers.nativeint_type ctx) (ity_of_kind kind) a
+      | Some (kind, "to_nativeint"), [a] ->
+        emit_cast (ity_of_kind kind) (Helpers.nativeint_type ctx) a
+      | Some (kind, "of_float"), [a] ->
+        emit_cast (ocaml_float_type ctx) (ity_of_kind kind) a
+      | Some (kind, "to_float"), [a] ->
+        emit_cast (ity_of_kind kind) (ocaml_float_type ctx) a
+      | _ -> runtime (Option.get (boxed_integer_primitive name)) values)
     | _, _ when List.mem_assoc name bigarray_access_primitives ->
       runtime (List.assoc name bigarray_access_primitives) values
     | _, _ when List.mem_assoc name multibyte_access_primitives ->

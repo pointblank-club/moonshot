@@ -27,32 +27,32 @@ let%expect_test "int comparison" =
       ocaml.entry {
         %0 = ocaml.constant 2 : !ocaml.int loc(#loc1)
         %1 = ocaml.constant 9 : !ocaml.int loc(#loc2)
-        %2 = ocaml.cmp "lt" %0, %1 : !ocaml.int -> !ocaml.bool loc(#loc1)
+        %2 = ocaml.cmp lt %0, %1 : !ocaml.int -> !ocaml.bool loc(#loc1)
         %3 = ocaml.global "camlCompare" : !ocaml.value loc(#loc3)
         %4 = ocaml.block_set %3[0] = %2 {initialize} : !ocaml.value, !ocaml.bool -> !ocaml.unit loc(#loc3)
         %5 = ocaml.constant 7 : !ocaml.int loc(#loc4)
         %6 = ocaml.constant 3 : !ocaml.int loc(#loc5)
-        %7 = ocaml.cmp "gt" %5, %6 : !ocaml.int -> !ocaml.bool loc(#loc4)
+        %7 = ocaml.cmp gt %5, %6 : !ocaml.int -> !ocaml.bool loc(#loc4)
         %8 = ocaml.global "camlCompare" : !ocaml.value loc(#loc6)
         %9 = ocaml.block_set %8[1] = %7 {initialize} : !ocaml.value, !ocaml.bool -> !ocaml.unit loc(#loc6)
         %10 = ocaml.constant 2 : !ocaml.int loc(#loc7)
         %11 = ocaml.constant 9 : !ocaml.int loc(#loc8)
-        %12 = ocaml.cmp "le" %10, %11 : !ocaml.int -> !ocaml.bool loc(#loc7)
+        %12 = ocaml.cmp le %10, %11 : !ocaml.int -> !ocaml.bool loc(#loc7)
         %13 = ocaml.global "camlCompare" : !ocaml.value loc(#loc9)
         %14 = ocaml.block_set %13[2] = %12 {initialize} : !ocaml.value, !ocaml.bool -> !ocaml.unit loc(#loc9)
         %15 = ocaml.constant 7 : !ocaml.int loc(#loc10)
         %16 = ocaml.constant 3 : !ocaml.int loc(#loc11)
-        %17 = ocaml.cmp "ge" %15, %16 : !ocaml.int -> !ocaml.bool loc(#loc10)
+        %17 = ocaml.cmp ge %15, %16 : !ocaml.int -> !ocaml.bool loc(#loc10)
         %18 = ocaml.global "camlCompare" : !ocaml.value loc(#loc12)
         %19 = ocaml.block_set %18[3] = %17 {initialize} : !ocaml.value, !ocaml.bool -> !ocaml.unit loc(#loc12)
         %20 = ocaml.constant 4 : !ocaml.int loc(#loc13)
         %21 = ocaml.constant 4 : !ocaml.int loc(#loc14)
-        %22 = ocaml.cmp "eq" %20, %21 : !ocaml.int -> !ocaml.bool loc(#loc13)
+        %22 = ocaml.cmp eq %20, %21 : !ocaml.int -> !ocaml.bool loc(#loc13)
         %23 = ocaml.global "camlCompare" : !ocaml.value loc(#loc15)
         %24 = ocaml.block_set %23[4] = %22 {initialize} : !ocaml.value, !ocaml.bool -> !ocaml.unit loc(#loc15)
         %25 = ocaml.constant 4 : !ocaml.int loc(#loc16)
         %26 = ocaml.constant 9 : !ocaml.int loc(#loc17)
-        %27 = ocaml.cmp "ne" %25, %26 : !ocaml.int -> !ocaml.bool loc(#loc16)
+        %27 = ocaml.cmp ne %25, %26 : !ocaml.int -> !ocaml.bool loc(#loc16)
         %28 = ocaml.global "camlCompare" : !ocaml.value loc(#loc18)
         %29 = ocaml.block_set %28[5] = %27 {initialize} : !ocaml.value, !ocaml.bool -> !ocaml.unit loc(#loc18)
       } loc(#loc)
@@ -247,7 +247,7 @@ let%expect_test "if-then-else basic" =
       ocaml.entry {
         %0 = ocaml.constant 3 : !ocaml.int loc(#loc1)
         %1 = ocaml.constant 5 : !ocaml.int loc(#loc2)
-        %2 = ocaml.cmp "lt" %0, %1 : !ocaml.int -> !ocaml.bool loc(#loc1)
+        %2 = ocaml.cmp lt %0, %1 : !ocaml.int -> !ocaml.bool loc(#loc1)
         %3 = ocaml.if_then_else %2 : !ocaml.bool -> !ocaml.int then {
           %6 = ocaml.constant 10 : !ocaml.int loc(#loc4)
           ocaml.yield %6 : !ocaml.int loc(#loc3)
@@ -405,15 +405,15 @@ let%expect_test "if-then-else nested complex" =
       ocaml.entry {
         %0 = ocaml.constant 1 : !ocaml.int loc(#loc1)
         %1 = ocaml.constant 2 : !ocaml.int loc(#loc2)
-        %2 = ocaml.cmp "lt" %0, %1 : !ocaml.int -> !ocaml.bool loc(#loc1)
+        %2 = ocaml.cmp lt %0, %1 : !ocaml.int -> !ocaml.bool loc(#loc1)
         %3 = ocaml.if_then_else %2 : !ocaml.bool -> !ocaml.int then {
           %9 = ocaml.constant 3 : !ocaml.int loc(#loc4)
           %10 = ocaml.constant 4 : !ocaml.int loc(#loc5)
-          %11 = ocaml.cmp "lt" %9, %10 : !ocaml.int -> !ocaml.bool loc(#loc4)
+          %11 = ocaml.cmp lt %9, %10 : !ocaml.int -> !ocaml.bool loc(#loc4)
           %12 = ocaml.if_then_else %11 : !ocaml.bool -> !ocaml.int then {
             %13 = ocaml.constant 5 : !ocaml.int loc(#loc7)
             %14 = ocaml.constant 6 : !ocaml.int loc(#loc8)
-            %15 = ocaml.cmp "lt" %13, %14 : !ocaml.int -> !ocaml.bool loc(#loc7)
+            %15 = ocaml.cmp lt %13, %14 : !ocaml.int -> !ocaml.bool loc(#loc7)
             %16 = ocaml.if_then_else %15 : !ocaml.bool -> !ocaml.int then {
               %17 = ocaml.constant 10 : !ocaml.int loc(#loc10)
               ocaml.yield %17 : !ocaml.int loc(#loc9)
@@ -425,7 +425,7 @@ let%expect_test "if-then-else nested complex" =
           } else {
             %13 = ocaml.constant 7 : !ocaml.int loc(#loc12)
             %14 = ocaml.constant 8 : !ocaml.int loc(#loc13)
-            %15 = ocaml.cmp "lt" %13, %14 : !ocaml.int -> !ocaml.bool loc(#loc12)
+            %15 = ocaml.cmp lt %13, %14 : !ocaml.int -> !ocaml.bool loc(#loc12)
             %16 = ocaml.if_then_else %15 : !ocaml.bool -> !ocaml.int then {
               %17 = ocaml.constant 30 : !ocaml.int loc(#loc15)
               ocaml.yield %17 : !ocaml.int loc(#loc14)
@@ -439,7 +439,7 @@ let%expect_test "if-then-else nested complex" =
         } else {
           %9 = ocaml.constant 9 : !ocaml.int loc(#loc17)
           %10 = ocaml.constant 10 : !ocaml.int loc(#loc18)
-          %11 = ocaml.cmp "lt" %9, %10 : !ocaml.int -> !ocaml.bool loc(#loc17)
+          %11 = ocaml.cmp lt %9, %10 : !ocaml.int -> !ocaml.bool loc(#loc17)
           %12 = ocaml.if_then_else %11 : !ocaml.bool -> !ocaml.int then {
             %13 = ocaml.constant 50 : !ocaml.int loc(#loc20)
             ocaml.yield %13 : !ocaml.int loc(#loc19)
@@ -742,7 +742,7 @@ let%expect_test "if-then-else float" =
       ocaml.entry {
         %0 = ocaml.constant 3.000000e+00 : f64 : !ocaml.float loc(#loc1)
         %1 = ocaml.constant 5.000000e+00 : f64 : !ocaml.float loc(#loc2)
-        %2 = ocaml.cmp "lt" %0, %1 : !ocaml.float -> !ocaml.bool loc(#loc1)
+        %2 = ocaml.cmp lt %0, %1 : !ocaml.float -> !ocaml.bool loc(#loc1)
         %3 = ocaml.if_then_else %2 : !ocaml.bool -> !ocaml.float then {
           %6 = ocaml.constant 1.000000e+01 : f64 : !ocaml.float loc(#loc4)
           ocaml.yield %6 : !ocaml.float loc(#loc3)
@@ -793,9 +793,9 @@ let%expect_test "if-then-else float" =
         %7 = llvm.mlir.addressof @camlIf_then_else_float.2 : !llvm.ptr
         %8 = llvm.getelementptr %7[8] : (!llvm.ptr) -> !llvm.ptr, i8
         %9 = llvm.addrspacecast %8 : !llvm.ptr to !llvm.ptr<1>
-        %10 = llvm.load %6 : !llvm.ptr<1> -> f64
-        %11 = llvm.load %9 : !llvm.ptr<1> -> f64
-        %12 = llvm.fcmp "olt" %10, %11 : f64
+        %10 = llvm.load %9 : !llvm.ptr<1> -> f64
+        %11 = llvm.load %6 : !llvm.ptr<1> -> f64
+        %12 = llvm.fcmp "olt" %11, %10 : f64
         %13 = llvm.mlir.constant(3 : i64) : i64
         %14 = llvm.mlir.constant(1 : i64) : i64
         %15 = llvm.select %12, %13, %14 : i1, i64
@@ -863,9 +863,9 @@ let%expect_test "if-then-else float" =
       %4 = alloca i64, i64 1, align 8
       store i64 %0, ptr %4, align 4
       store i64 %1, ptr %3, align 4
-      %5 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlIf_then_else_float.1, i64 8) to ptr addrspace(1)), align 8
-      %6 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlIf_then_else_float.2, i64 8) to ptr addrspace(1)), align 8
-      %7 = fcmp olt double %5, %6
+      %5 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlIf_then_else_float.2, i64 8) to ptr addrspace(1)), align 8
+      %6 = load double, ptr addrspace(1) addrspacecast (ptr getelementptr inbounds nuw (i8, ptr @camlIf_then_else_float.1, i64 8) to ptr addrspace(1)), align 8
+      %7 = fcmp olt double %6, %5
       %8 = select i1 %7, i64 3, i64 1
       %9 = icmp eq i64 %8, 3
       br i1 %9, label %10, label %11
@@ -915,7 +915,7 @@ let%expect_test "if-then basic" =
       ocaml.entry {
         %0 = ocaml.constant 3 : !ocaml.int loc(#loc1)
         %1 = ocaml.constant 5 : !ocaml.int loc(#loc2)
-        %2 = ocaml.cmp "lt" %0, %1 : !ocaml.int -> !ocaml.bool loc(#loc1)
+        %2 = ocaml.cmp lt %0, %1 : !ocaml.int -> !ocaml.bool loc(#loc1)
         %3 = ocaml.if_then_else %2 : !ocaml.bool -> !ocaml.unit then {
           %6 = ocaml.constant unit : !ocaml.unit loc(#loc4)
           ocaml.yield %6 : !ocaml.unit loc(#loc3)

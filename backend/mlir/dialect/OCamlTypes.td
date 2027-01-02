@@ -48,7 +48,17 @@ def ValueType : TypeDef<OCaml_Dialect, "Value"> {
   }];
 }
 
-def Ocaml_Type : Type<CPred<"::llvm::isa<::ocaml::BoxedTypeInterface, ::ocaml::UnboxedTypeInterface, ::ocaml::ValueType>($_self)">, "OCaml type">;
+def BoxedIntType : TypeDef<OCaml_Dialect, "BoxedInt"> {
+  let mnemonic = "boxed_int";
+  let summary = "Generic OCaml boxed integer type parameterized by width and kind";
+  let parameters = (ins
+    "unsigned":$width,
+    StringRefParameter<"">:$kind
+  );
+  let assemblyFormat = "`<` $width `,` $kind `>`";
+}
+
+def Ocaml_Type : Type<CPred<"::llvm::isa<::ocaml::BoxedTypeInterface, ::ocaml::UnboxedTypeInterface, ::ocaml::ValueType, ::ocaml::BoxedIntType>($_self)">, "OCaml type">;
 
 def StringType : BoxedType<"String", "string", 252> {
   let summary = "OCaml string type";
@@ -90,8 +100,7 @@ def Int64UType : UnboxedType<"Int64U", "int64_u"> {
   let summary = "Unboxed 64-bit integer type (int64#)";
 }
 
-def IntUType : UnboxedType<"IntU", "int_u"> {
-  let summary = "Untagged machine integer type (int#)";
-}
+def AnyIntType : AnyTypeOf<[IntType, BoxedIntType, Int64UType], "OCaml integer type">;
+def AnyIntOrFloatType : AnyTypeOf<[AnyIntType, FloatType], "OCaml integer or float type">;
 
 #endif // OCAML_TYPES
